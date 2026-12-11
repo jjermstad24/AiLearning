@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>08 · Terminal Homing — Guidance Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="08">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Terminal</div>
+      <h1>Terminal Homing</h1>
+      <p class="lede">
+        The last few seconds decide the miss. Here the seeker, not the guidance law, becomes the
+        limiting factor: field of view, bearing noise, latency and blind range all show up at once.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~3 hours</span>
+        <span class="chip">Seeker model</span>
+        <span class="chip">Endgame</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Model a bearing-only seeker with noise, latency and a field of view.</li>
+      <li>Explain why LOS rate grows as range closes.</li>
+      <li>Choose a guidance law and filter for the endgame.</li>
+      <li>Recognize head-on versus tail-chase geometry.</li>
+    </ol>
+
+    <h2>What the seeker measures</h2>
+    <p>
+      A simple infrared or radar seeker measures the bearing to the target in the body frame. In 2D,
+      that is the angle \(\lambda - \psi\) plus noise and a time delay:
+    </p>
+    \[
+      \tilde\beta_k = \lambda(t_k - \tau) - \psi(t_k - \tau) + n_k,
+      \qquad n_k \sim \mathcal N(0,\sigma^2).
+    \]
+    <p>
+      Guidance needs \(\dot\lambda\), but the seeker gives \(\beta\). You must differentiate a noisy
+      signal &mdash; which is where most endgame trouble comes from.
+    </p>
+    <div class="callout warn">
+      <span class="callout-title">Differentiation amplifies noise</span>
+      <p>
+        A finite difference \(\dot\lambda \approx (\lambda_k - \lambda_{k-1})/\Delta t\) multiplies
+        noise by \(1/\Delta t\). At 100 Hz that is a factor of 100. Always filter the bearing before
+        differentiating, or estimate the LOS rate with a small Kalman filter.
+      </p>
+    </div>
+
+    <h2>Field of view</h2>
+    <p>
+      The target must stay within the seeker's field of view (FOV), typically \(\pm 30^\circ\) to
+      \(\pm 60^\circ\). If the commanded turn is so aggressive that the target leaves the FOV, the
+      seeker loses lock and the engagement is over. The FOV constraint often caps the usable
+      navigation constant:
+    </p>
+    \[
+      |\lambda - \psi| \le \beta_{\max}.
+    \]
+    <p>
+      Pre-launch alignment and a well-shaped midcourse keep the initial bearing error small so the
+      terminal law has room to work.
+    </p>
+
+    <h2>Endgame geometry</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Geometry</th><th>Closing speed</th><th>Difficulties</th></tr></thead>
+        <tbody>
+          <tr><td>Head-on</td><td>Very high</td><td>Short reaction time, high LOS rates, blind range</td></tr>
+          <tr><td>Crossing</td><td>Moderate</td><td>Large bearing rates, FOV pressure</td></tr>
+          <tr><td>Tail chase</td><td>Low</td><td>Long flight, poor closing, target escape possible</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      Because \(\dot\lambda\) is transverse speed over range, the same lateral error produces a
+      much larger rate at 50 m than at 500 m. Guidance gains that were comfortable at range can
+      saturate the fins in the last tenth of a second. Many implementations schedule the gain down
+      near intercept.
+    </p>
+
+    <h2>Blind range and latency</h2>
+    <p>
+      Real seekers stop producing measurements at very short range (clutter, glare, radome effects).
+      The last valid estimate is propagated open-loop to impact:
+      \(\mathbf r(t+\Delta t) \approx \mathbf r + \mathbf v\Delta t\). A 0.2 s blind range at
+      200 m/s closing speed is 40 m of open-loop flight &mdash; enough to matter.
+    </p>
+
+    <h2>Simulation: noisy seeker endgame</h2>
+    <p>
+      The example adds bearing noise, a 50 ms delay and a \(\pm 35^\circ\) FOV to a PN engagement.
+      It compares raw differentiation with a filtered LOS-rate estimate and reports how often the
+      target leaves the FOV.
+    </p>
+    <pre><code>uv run python learn/examples/08_terminal_homing.py</code></pre>
+    <figure>
+      <img src="assets/plots/terminal_seeker.svg" alt="Terminal homing with a noisy seeker">
+      <figcaption>Raw bearing differentiation (thin) versus a filtered LOS-rate estimate (thick) in the terminal phase.</figcaption>
+    </figure>
+
+    <h2>Exercise 8 &mdash; survive the endgame</h2>
+    <ol>
+      <li>Sweep seeker noise \(\sigma\) and find where raw differentiation fails.</li>
+      <li>Add a first-order low-pass filter and tune its cutoff. What is the lag/accuracy trade?</li>
+      <li>Narrow the FOV to \(\pm 15^\circ\). Which initial headings still capture?</li>
+      <li>Add a 0.1 s blind range and measure the open-loop miss.</li>
+    </ol>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>Why is the endgame sensitive to noise?</summary>
+        <p>LOS rate is transverse velocity divided by range; as range goes to zero, small position errors produce large bearing rates and commands.</p>
+      </details>
+      <details>
+        <summary>What happens if the target leaves the field of view?</summary>
+        <p>The seeker loses lock and guidance has no bearing update, so the engagement typically fails.</p>
+      </details>
+      <details>
+        <summary>How do you estimate LOS rate from noisy bearings?</summary>
+        <p>Filter the bearing (low-pass, alpha-beta or Kalman) before differentiating, or estimate the rate directly in the filter state.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

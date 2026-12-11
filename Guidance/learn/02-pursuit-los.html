@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>02 · Pursuit, LOS &amp; Lead — Guidance Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="02">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Foundations</div>
+      <h1>Pursuit, LOS &amp; Lead</h1>
+      <p class="lede">
+        The most obvious guidance law is "point at the target." It is also usually the worst. This
+        module flies pure pursuit, deviated pursuit and a lead-collision course so you can see
+        exactly where each one breaks.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~2.5 hours</span>
+        <span class="chip">Pursuit geometry</span>
+        <span class="chip">Collision triangle</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Derive the heading command for pure pursuit and deviated pursuit.</li>
+      <li>Explain why pure pursuit produces a tail chase against a crossing target.</li>
+      <li>Solve the collision triangle for a constant-velocity target.</li>
+      <li>Recognize why real homing laws work on LOS rate instead of directly on bearing.</li>
+    </ol>
+
+    <h2>Pure pursuit</h2>
+    <p>
+      Pure pursuit commands the rocket velocity vector to point at the target at every instant:
+    </p>
+    \[
+      \psi_{\text{cmd}} = \lambda,
+      \qquad
+      \dot\psi_{\text{cmd}} = \dot\lambda.
+    \]
+    <p>
+      The rocket's lateral acceleration is \(a = V_R \dot\psi = V_R \dot\lambda\). That looks like it
+      already uses the LOS rate, and it does &mdash; but with a gain of exactly one and no lookahead.
+      The result is a curved tail chase: the rocket always flies toward where the target <em>is</em>,
+      never where it <em>will be</em>.
+    </p>
+    <div class="callout warn">
+      <span class="callout-title">The pursuit problem</span>
+      <p>
+        Against a crossing target, pure pursuit asymptotically approaches from behind. The LOS rate
+        stays nonzero for most of the flight, the path is long, and a rocket with limited turn rate
+        can never catch a fast crosser. It also asks for infinite acceleration at the endgame if the
+        target passes close aboard.
+      </p>
+    </div>
+
+    <h2>Deviated pursuit</h2>
+    <p>
+      Deviated pursuit adds a fixed lead angle \(\delta\) ahead of the LOS:
+    </p>
+    \[
+      \psi_{\text{cmd}} = \lambda + \delta.
+    \]
+    <p>
+      With the right \(\delta\) it becomes a collision course; with \(\delta = 0\) it is pure pursuit.
+      The problem is that the correct lead angle depends on range, speeds and target heading, all of
+      which change during flight.
+    </p>
+
+    <h2>The collision triangle</h2>
+    <p>
+      For a constant-velocity target, a collision course satisfies a simple triangle: the relative
+      velocity must lie along the LOS. If the rocket speed is \(V_R\), target speed \(V_T\), and the
+      angle between the target velocity and the LOS is \(\phi\), the lead angle \(\delta\) obeys
+    </p>
+    \[
+      \frac{V_T}{\sin\delta} = \frac{V_R}{\sin(\pi - \phi - \delta)}.
+    \]
+    <p>
+      Equivalently, the component of target velocity perpendicular to the LOS must be cancelled by
+      the rocket's perpendicular component:
+    </p>
+    \[
+      V_R \sin\delta = V_T \sin\phi.
+    \]
+    <p>
+      The time to intercept along that course is \(t_{go} = R / (V_R\cos\delta - V_T\cos\phi)\).
+    </p>
+
+    <h2>Simulation: three laws, one target</h2>
+    <p>
+      The example launches the same rocket from the origin at \(200\,\text{m/s}\) against a target
+      crossing at \(40\,\text{m/s}\). It flies pure pursuit, deviated pursuit with a fixed 10&deg;
+      lead, and a perfect lead-collision course. Watch the path length and final miss distance.
+    </p>
+    <pre><code>uv run python learn/examples/02_pursuit.py</code></pre>
+
+    <h2>Exercise 2 &mdash; break pursuit</h2>
+    <ol>
+      <li>Increase target speed until pure pursuit misses. At what speed does it fail?</li>
+      <li>Limit the rocket turn rate to \(15^\circ/\text{s}\). Which law degrades most?</li>
+      <li>Compute the exact lead angle by hand for one scenario and compare to the script.</li>
+      <li>Explain in one sentence why a lead-collision course produces zero LOS rate.</li>
+    </ol>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>Pure pursuit is a special case of what?</summary>
+        <p>Deviated pursuit with a zero lead angle, \(\psi_{\text{cmd}} = \lambda\).</p>
+      </details>
+      <details>
+        <summary>Why does pure pursuit miss a very fast crosser?</summary>
+        <p>The rocket always points at the current target position, so the target keeps moving out of the way; the required turn rate diverges near the endgame.</p>
+      </details>
+      <details>
+        <summary>What condition defines a collision course?</summary>
+        <p>The relative velocity is parallel to the line of sight, i.e. LOS rate is zero.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

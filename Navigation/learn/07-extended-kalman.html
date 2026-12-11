@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>07 · Extended Kalman Filter — Navigation Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="07">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Estimation</div>
+      <h1>Extended Kalman Filter</h1>
+      <p class="lede">
+        Most navigation measurements are nonlinear. The EKF keeps the Kalman structure but linearizes
+        the model at the current estimate. Learn to build the Jacobian once and the rest is
+        bookkeeping.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~3.5 hours</span>
+        <span class="chip">Jacobians</span>
+        <span class="chip">Range &amp; bearing</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Linearize a nonlinear measurement model with a Jacobian.</li>
+      <li>Run an EKF on a range-bearing tracking problem.</li>
+      <li>Recognize when linearization breaks down.</li>
+      <li>Compare the EKF to a plain linear Kalman filter.</li>
+    </ol>
+
+    <h2>From linear to nonlinear</h2>
+    <p>
+      The true system and measurement are
+    </p>
+    \[
+      \mathbf x_{k+1} = f(\mathbf x_k, \mathbf u_k) + \mathbf w_k,
+      \qquad
+      \mathbf z_k = h(\mathbf x_k) + \mathbf v_k.
+    \]
+    <p>
+      The EKF replaces them with first-order Taylor expansions around the current estimate:
+    </p>
+    \[
+      F_k = \left.\frac{\partial f}{\partial \mathbf x}\right|_{\hat{\mathbf x}_k},
+      \qquad
+      H_k = \left.\frac{\partial h}{\partial \mathbf x}\right|_{\hat{\mathbf x}_k^-}.
+    \]
+    <p>
+      Everything else is the same predict/update cycle you learned in Module 06, with \(F_k\) and
+      \(H_k\) recomputed each step.
+    </p>
+
+    <h2>A concrete example: range and bearing</h2>
+    <p>
+      Track a target in 2D with state \(\mathbf x = [p_x, p_y, v_x, v_y]^T\). A sensor at the origin
+      measures range and bearing:
+    </p>
+    \[
+      h(\mathbf x) =
+      \begin{bmatrix}
+        \sqrt{p_x^2 + p_y^2}\\[2pt]
+        \operatorname{atan2}(p_y, p_x)
+      \end{bmatrix}.
+    \]
+    <p>The Jacobian is</p>
+    \[
+      H =
+      \begin{bmatrix}
+        \dfrac{p_x}{r} & \dfrac{p_y}{r} & 0 & 0\\[6pt]
+        -\dfrac{p_y}{r^2} & \dfrac{p_x}{r^2} & 0 & 0
+      \end{bmatrix},
+      \qquad r = \sqrt{p_x^2 + p_y^2}.
+    \]
+    <p>
+      Notice that the bearing row blows up as \(r\to 0\). That is the mathematical version of the
+      endgame problem from the Guidance lab.
+    </p>
+
+    <h2>The update</h2>
+    \[
+      \mathbf K_k = P_k^- H_k^T\left(H_k P_k^- H_k^T + R\right)^{-1},
+      \]
+    \[
+      \hat{\mathbf x}_k = \hat{\mathbf x}_k^- + \mathbf K_k\left(\mathbf z_k - h(\hat{\mathbf x}_k^-)\right),
+      \]
+    \[
+      P_k = (I - \mathbf K_k H_k)P_k^-.
+    \]
+    <p>
+      The innovation is now \(\mathbf z_k - h(\hat{\mathbf x}_k^-)\), not \(\mathbf z_k - H\hat{\mathbf x}\).
+      Getting that wrong is the most common EKF bug.
+    </p>
+
+    <h2>When linearization bites</h2>
+    <ul>
+      <li>Large initial uncertainty: the linearization point is far from truth.</li>
+      <li>Strong nonlinearity: bearing wrap, trigonometric functions, range at close distance.</li>
+      <li>Angle wrapping: subtract innovations modulo \(2\pi\) so \(359^\circ\) and \(1^\circ\) are
+        close, not far.</li>
+      <li>Inconsistent covariance: the Jacobian is right but \(Q\) or \(R\) is wrong.</li>
+    </ul>
+    <div class="callout tip">
+      <span class="callout-title">Angle differences</span>
+      <p>
+        Always wrap an angle innovation: \(\nu = \operatorname{atan2}(\sin(\nu), \cos(\nu))\). This
+        one line prevents most bearing-filter divergence.
+      </p>
+    </div>
+
+    <h2>Simulation: range-bearing EKF</h2>
+    <p>
+      The example tracks a maneuvering target from a fixed sensor using noisy range and bearing. It
+      plots the truth, the estimate, the \(\pm2\sigma\) ellipse and the innovation sequence.
+    </p>
+    <pre><code>uv run python learn/examples/07_ekf_range_bearing.py</code></pre>
+    <figure>
+      <img src="assets/plots/ekf_range_bearing.svg" alt="Extended Kalman filter tracking with range and bearing">
+      <figcaption>Range-bearing EKF track. The ellipses show the evolving position covariance; the bearing Jacobian grows near the sensor.</figcaption>
+    </figure>
+
+    <h2>Exercise 7 &mdash; linearize and wrap</h2>
+    <ol>
+      <li>Derive \(H\) by hand and verify it numerically.</li>
+      <li>Remove the angle wrap and watch the filter fail at &plusmn;&pi;.</li>
+      <li>Start with a large initial covariance and see the linearization error.</li>
+      <li>Move the target close to the sensor and observe the bearing Jacobian blow up.</li>
+    </ol>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>What does the EKF linearize?</summary>
+        <p>The process and measurement models about the current state estimate, producing \(F_k\) and \(H_k\).</p>
+      </details>
+      <details>
+        <summary>What is the EKF innovation?</summary>
+        <p>\(\mathbf z_k - h(\hat{\mathbf x}_k^-)\), the actual measurement minus the nonlinear prediction.</p>
+      </details>
+      <details>
+        <summary>Why wrap angle innovations?</summary>
+        <p>Because angles are periodic; without wrapping, a small physical error near &plusmn;&pi; looks enormous.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

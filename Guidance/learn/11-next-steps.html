@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>11 · Next Steps — Guidance Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="11">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Capstone</div>
+      <h1>Next Steps</h1>
+      <p class="lede">
+        You can design and fly a homing law. Here is where to take it: full 6-DOF, hardware, more
+        exotic laws, and the references worth keeping on your desk.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~1 hour</span>
+        <span class="chip">Reading list</span>
+        <span class="chip">What next</span>
+      </div>
+    </div>
+
+    <h2>Go 6-DOF</h2>
+    <ul>
+      <li>Add pitch, yaw and roll, with a quaternion attitude state and body rates.</li>
+      <li>Replace the first-order acceleration lag with the Control lab's attitude autopilot.</li>
+      <li>Model aerodynamic forces and moments: normal force, damping, fin effectiveness.</li>
+      <li>Add a credible atmosphere: density, speed of sound, wind profile.</li>
+    </ul>
+
+    <h2>Close the loop with Navigation</h2>
+    <p>
+      The guidance law should consume an estimated state, not truth. Wire in the Navigation lab's
+      INS/GNSS filter and watch how estimator lag and bias change the miss distribution. This is where
+      guidance and navigation stop being separate subjects.
+    </p>
+
+    <h2>Hardware in the loop</h2>
+    <ul>
+      <li>Run the guidance loop on a microcontroller at the real sample rate.</li>
+      <li>Feed recorded seeker and IMU data back into the simulation.</li>
+      <li>Add actuator rate limits and sensor dropouts that only appear on hardware.</li>
+      <li>Log every command and compare post-flight against the simulation.</li>
+    </ul>
+
+    <h2>Guidance topics worth a deeper look</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Topic</th><th>Why it matters</th></tr></thead>
+        <tbody>
+          <tr><td>Impact-time control</td><td>Hit a target at a specified time, not just a place (salvo, intercept windows)</td></tr>
+          <tr><td>Cooperative guidance</td><td>Multiple interceptors sharing a target</td></tr>
+          <tr><td>Differential games</td><td>Targets that optimize against you</td></tr>
+          <tr><td>Model predictive control</td><td>Handle constraints explicitly at each step</td></tr>
+          <tr><td>Guidance with deep RL</td><td>Learned policies for messy, high-dimensional endgames</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Reading list</h2>
+    <ul>
+      <li>Zarchan, <em>Tactical and Strategic Missile Guidance</em> &mdash; the standard reference for PN and its variants.</li>
+      <li>Yanushevsky, <em>Modern Missile Guidance</em> &mdash; a compact, modern treatment.</li>
+      <li>Nielsen, <em>Missile Aerodynamics</em> &mdash; for when the airframe starts to matter.</li>
+      <li>Stevens &amp; Lewis, <em>Aircraft Control and Simulation</em> &mdash; 6-DOF modeling and autopilots.</li>
+      <li>Battin, <em>An Introduction to the Mathematics and Methods of Astrodynamics</em> &mdash; Lambert and orbital targeting.</li>
+    </ul>
+
+    <div class="callout tip">
+      <span class="callout-title">Keep the loop short</span>
+      <p>
+        The fastest way to learn is to change one thing, predict the result, run it, then explain the
+        difference. Keep a lab log; future-you will thank present-you.
+      </p>
+    </div>
+
+    <div class="callout check">
+      <span class="callout-title">You are done when...</span>
+      <p>...you can defend your guidance design in front of someone who has never seen it: the law,
+      the gains, the assumptions, the failure modes and the evidence.</p>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

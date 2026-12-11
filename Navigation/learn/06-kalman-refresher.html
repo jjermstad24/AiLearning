@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>06 · Probability &amp; Kalman Refresher — Navigation Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="06">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Estimation</div>
+      <h1>Probability &amp; Kalman Refresher</h1>
+      <p class="lede">
+        The Kalman filter is just Gaussian bookkeeping: predict the state and its uncertainty, then
+        update both with a measurement. Once the gain looks like a trust ratio instead of a formula,
+        it clicks.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~3 hours</span>
+        <span class="chip">Gaussians</span>
+        <span class="chip">Covariance</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Represent uncertainty as a mean and covariance.</li>
+      <li>Write the predict and update equations for a linear system.</li>
+      <li>Interpret the Kalman gain as a ratio of uncertainties.</li>
+      <li>Diagnose a filter that is overconfident or sluggish.</li>
+    </ol>
+
+    <h2>Gaussian states</h2>
+    <p>
+      A Kalman filter assumes the state is Gaussian:
+    </p>
+    \[
+      \mathbf x \sim \mathcal N(\hat{\mathbf x}, P),
+    \]
+    <p>
+      with mean \(\hat{\mathbf x}\) and covariance \(P\). The diagonal of \(P\) is the variance of
+      each state; off-diagonal terms encode correlation. A filter that reports a small \(P\) is
+      claiming to be confident, and it had better be right.
+    </p>
+
+    <h2>Predict</h2>
+    <p>For a linear model \(\mathbf x_{k+1} = F\mathbf x_k + B\mathbf u_k + \mathbf w_k\):</p>
+    \[
+      \hat{\mathbf x}_{k+1}^- = F\hat{\mathbf x}_k + B\mathbf u_k,
+      \]
+    \[
+      P_{k+1}^- = F P_k F^T + Q.
+    \]
+    <p>
+      Prediction always grows uncertainty (unless \(Q=0\)); the dynamics stretch and rotate the
+      covariance ellipsoid, and process noise inflates it.
+    </p>
+
+    <h2>Update</h2>
+    <p>With measurement \(\mathbf z_k = H\mathbf x_k + \mathbf v_k\), \(\mathbf v\sim\mathcal N(0,R)\):</p>
+    \[
+      \mathbf K_k = P_k^- H^T\left(H P_k^- H^T + R\right)^{-1},
+    \]
+    \[
+      \hat{\mathbf x}_k = \hat{\mathbf x}_k^- + \mathbf K_k\left(\mathbf z_k - H\hat{\mathbf x}_k^-\right),
+      \]
+    \[
+      P_k = (I - \mathbf K_k H)P_k^-.
+    \]
+    <p>
+      The term in parentheses is the <strong>innovation</strong>: what the measurement says minus
+      what the model predicted. The gain decides how much of that surprise to believe.
+    </p>
+
+    <h2>The gain is a trust ratio</h2>
+    <p>
+      In the scalar case this is transparent:
+    </p>
+    \[
+      K = \frac{P^-}{P^- + R}.
+    \]
+    <ul>
+      <li>If the prediction is uncertain (\(P^-\) large), \(K\to 1\): trust the measurement.</li>
+      <li>If the sensor is noisy (\(R\) large), \(K\to 0\): trust the model.</li>
+      <li>If both are equal, \(K = 0.5\): split the difference.</li>
+    </ul>
+    <div class="callout warn">
+      <span class="callout-title">Overconfidence is the classic failure</span>
+      <p>
+        If \(Q\) is too small, \(P\) shrinks, the gain collapses, and the filter ignores real
+        measurements while drifting away. The innovation grows but the filter stops listening. Watch
+        the normalized innovation squared to catch it.
+      </p>
+    </div>
+
+    <h2>Consistency</h2>
+    <p>
+      A filter is consistent if its reported uncertainty matches reality. A quick check is the
+      normalized innovation squared (NIS):
+    </p>
+    \[
+      \text{NIS}_k = \boldsymbol\nu_k^T\left(H P_k^- H^T + R\right)^{-1}\boldsymbol\nu_k,
+    \]
+    <p>
+      which should have a mean near the measurement dimension. Persistently large NIS means the model
+      is too confident or the measurement is biased.
+    </p>
+
+    <h2>Simulation: 1D Kalman filter</h2>
+    <p>
+      The example estimates a moving object from noisy position measurements while varying \(Q\) and
+      \(R\). It plots the estimate, the \(\pm2\sigma\) band and the gain over time.
+    </p>
+    <pre><code>uv run python learn/examples/06_kalman_1d.py</code></pre>
+    <figure>
+      <img src="assets/plots/kalman_1d.svg" alt="One-dimensional Kalman filter estimate and uncertainty">
+      <figcaption>A scalar Kalman filter tracking position. The shaded band is \(\pm2\sigma\); the gain falls as the estimate becomes confident.</figcaption>
+    </figure>
+
+    <h2>Exercise 6 &mdash; tune the trust</h2>
+    <ol>
+      <li>Set \(Q\) very small and watch the filter ignore measurements.</li>
+      <li>Set \(R\) very small and watch it chase noise.</li>
+      <li>Make both consistent and confirm the NIS mean is near 1.</li>
+      <li>Add a measurement bias and explain why the filter cannot remove it alone.</li>
+    </ol>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>What does the Kalman gain balance?</summary>
+        <p>The uncertainty of the prediction against the uncertainty of the measurement.</p>
+      </details>
+      <details>
+        <summary>What is the innovation?</summary>
+        <p>The difference between the actual measurement and the measurement predicted from the prior state estimate.</p>
+      </details>
+      <details>
+        <summary>What does an overconfident filter look like?</summary>
+        <p>Small covariance, small gain, sluggish or diverging estimate, and large normalized innovations.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

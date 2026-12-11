@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Navigation Lab — From Sensors to State</title>
+  <meta name="description" content="A self-paced, hands-on navigation course: frames, inertial navigation, GNSS, Kalman and extended Kalman filters, INS/GNSS fusion and a rocket navigation capstone.">
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body>
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <section class="index-hero">
+      <div class="eyebrow">Navigation Lab &middot; Self-paced</div>
+      <h1>From noisy sensors<br>to a state you trust</h1>
+      <p class="lede">
+        Navigation answers three questions every instant: where am I, how fast am I moving, and which
+        way am I pointed? This lab builds that answer from an IMU, GNSS, a barometer and a star
+        tracker &mdash; and teaches you to say how confident you are.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="00-setup.html">Start with setup &rarr;</a>
+        <a class="btn" href="#roadmap">See the full roadmap</a>
+      </div>
+      <div class="progress-big">
+        <div class="pct"><span data-progress-pct>0%</span><br><small>complete</small></div>
+        <div class="pinfo">
+          <span data-progress-count>0 of 12 modules complete</span>
+          <div class="progress-track"><div class="progress-fill"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2 style="margin-top:0">How this lab works</h2>
+      <div class="card">
+        <ul>
+          <li><strong>Read</strong> the short concept pages. Every equation is there to be used, not memorized.</li>
+          <li><strong>Run</strong> the matching script in <code>learn/examples/</code> with <code>uv run python learn/examples/&hellip;</code>.</li>
+          <li><strong>Do</strong> the exercises. Early ones are guided; the capstone is <em>yours</em> to code from a skeleton.</li>
+          <li><strong>Mark</strong> a module complete at the top right. Progress is stored in your browser.</li>
+        </ul>
+        <p style="margin-bottom:0">
+          Everything uses <strong>Python</strong>, <strong>NumPy</strong>, <strong>SciPy</strong> and
+          <strong>Matplotlib</strong>. No special navigation toolbox required.
+        </p>
+      </div>
+    </section>
+
+    <section id="roadmap">
+      <!-- roadmap injected by assets/app.js -->
+    </section>
+
+    <section>
+      <h2>Your running example: a rocket that must know itself</h2>
+      <p class="lead-in">
+        Every module feeds the same capstone: a rocket flies a boost and coast trajectory while an
+        IMU, GNSS receiver, barometer and star tracker stream imperfect measurements.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Piece</th><th>What you will model</th><th>Where it appears</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Frames</td><td>Inertial, ECEF, NED, body; geodetic conversion</td><td>01, 02</td></tr>
+            <tr><td>Truth model</td><td>Position, velocity, attitude and sensor biases</td><td>02, 03</td></tr>
+            <tr><td>Sensors</td><td>Accelerometer, gyro, GNSS, barometer, star tracker</td><td>03&ndash;05</td></tr>
+            <tr><td>Inertial nav</td><td>Strapdown mechanization and drift</td><td>04</td></tr>
+            <tr><td>Estimation</td><td>Kalman, EKF and error-state filtering</td><td>06&ndash;08</td></tr>
+            <tr><td>Attitude</td><td>TRIAD, quaternions, gyro propagation</td><td>09</td></tr>
+            <tr><td>Integrity</td><td>Fault detection, innovation gating, consistency</td><td>08, 10</td></tr>
+            <tr><td>Capstone</td><td>Full navigation solution with a sensor fault</td><td>10</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout tip">
+        <span class="callout-title">Why navigation</span>
+        <p>
+          Control and guidance are only as good as the state they receive. A brilliant guidance law
+          fed a stale position estimate misses. Navigation is the discipline of making that estimate
+          honest, including its uncertainty.
+        </p>
+      </div>
+    </section>
+
+    <section>
+      <h2>A workable weekly rhythm</h2>
+      <p class="lead-in">The plan is sized for roughly 2&ndash;3 focused hours per week.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Session</th><th>Time</th><th>What to do</th></tr></thead>
+          <tbody>
+            <tr><td>Read</td><td>45 min</td><td>Work through the module page and re-derive one equation on paper.</td></tr>
+            <tr><td>Build</td><td>60&ndash;90 min</td><td>Run the example, change one parameter, predict the result, then re-run.</td></tr>
+            <tr><td>Reflect</td><td>15 min</td><td>Log two sentences: what surprised you, what is still fuzzy.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout">
+        <span class="callout-title">How this fits the other labs</span>
+        <p>
+          <strong>Navigation</strong> supplies the state, <strong>Guidance</strong> turns the state
+          into a trajectory command, and <strong>Control</strong> turns the command into an attitude.
+          The three capstones are designed to plug together.
+        </p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Prerequisites</h2>
+      <ul>
+        <li>Basic Python: functions, arrays, plotting. Module 00 covers the rest.</li>
+        <li>Linear algebra and probability at an introductory level. Modules 01 and 06 refresh what you need.</li>
+        <li>No previous inertial navigation or Kalman-filter experience required.</li>
+      </ul>
+      <p>
+        Ready? Open <a href="00-setup.html">00 &middot; Setup &amp; Tooling</a>.
+      </p>
+    </section>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

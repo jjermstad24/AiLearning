@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>08 · INS/GNSS Fusion &amp; Integrity — Navigation Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="08">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Estimation</div>
+      <h1>INS/GNSS Fusion &amp; Integrity</h1>
+      <p class="lede">
+        INS is smooth but drifts; GNSS is absolute but noisy and occasionally wrong. Fuse them with an
+        error-state Kalman filter, then add the part everyone forgets: knowing when to stop believing
+        a sensor.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~4 hours</span>
+        <span class="chip">Loosely coupled</span>
+        <span class="chip">Fault detection</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Build an error-state INS/GNSS filter.</li>
+      <li>Compare loosely and tightly coupled architectures.</li>
+      <li>Detect and reject faulty GNSS measurements.</li>
+      <li>Check filter consistency with innovations and covariance.</li>
+    </ol>
+
+    <h2>Why fuse</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Sensor</th><th>Strength</th><th>Weakness</th></tr></thead>
+        <tbody>
+          <tr><td>INS</td><td>Smooth, high rate, no external signal</td><td>Drifts without bound</td></tr>
+          <tr><td>GNSS</td><td>Absolute, long-term stable</td><td>Noisy, low rate, outages, multipath</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      The fusion is complementary: GNSS bounds the inertial drift, and the INS bridges GNSS gaps and
+      smooths the noise.
+    </p>
+
+    <h2>Loosely coupled</h2>
+    <p>
+      The GNSS receiver solves its own position and velocity, and the filter treats them as
+      measurements:
+    </p>
+    \[
+      \mathbf z_{\text{GNSS}} = \begin{bmatrix}\mathbf p_{\text{GNSS}} \\ \mathbf v_{\text{GNSS}}\end{bmatrix}
+      = \begin{bmatrix}\mathbf p \\ \mathbf v\end{bmatrix} + \mathbf v_{\text{meas}},
+    \qquad
+      H = \begin{bmatrix}I_3 & 0 & 0 & 0 & 0\\ 0 & I_3 & 0 & 0 & 0\end{bmatrix}.
+    \]
+    <p>
+      It is simple and robust, but it needs at least four satellites for the receiver to produce a
+      fix, and it discards raw range information.
+    </p>
+
+    <h2>Tightly coupled</h2>
+    <p>
+      The filter ingests pseudoranges and range rates directly, using the estimated position to
+      predict each measurement. It can keep working with fewer than four satellites because the INS
+      supplies the missing information. The cost is a more complex measurement model and tighter
+      receiver integration.
+    </p>
+
+    <h2>Error-state implementation</h2>
+    <p>
+      A practical loop for each GNSS epoch:
+    </p>
+    <pre><code># predict with inertial data at IMU rate
+x, P = ins_propagate(x, P, imu, dt)
+
+# GNSS update
+nu = z_gnss - H @ x_error
+S  = H @ P @ H.T + R
+K  = P @ H.T @ np.linalg.inv(S)
+dx = K @ nu
+x  = inject_error(x, dx)
+P  = (np.eye(n) - K @ H) @ P</code></pre>
+    <p>
+      The error state is reset after each update because the estimate has absorbed the correction.
+    </p>
+
+    <h2>Integrity and fault detection</h2>
+    <p>
+      The innovation should be zero-mean with covariance \(S = HPH^T + R\). Test its normalized size:
+    </p>
+    \[
+      \text{NIS} = \boldsymbol\nu^T S^{-1}\boldsymbol\nu.
+    \]
+    <p>
+      Under a healthy filter, NIS has a chi-square distribution with degrees of freedom equal to the
+      measurement dimension. Reject a measurement when NIS exceeds a threshold chosen for the desired
+      false-alarm rate.
+    </p>
+    <ul>
+      <li><strong>Innovation gating:</strong> reject individual outliers.</li>
+      <li><strong>Solution separation:</strong> compare subsets of satellites to detect a fault.</li>
+      <li><strong>RAIM:</strong> receiver autonomous integrity monitoring, the GNSS version of the
+        same idea.</li>
+      <li><strong>Fault isolation:</strong> after detection, identify the offending satellite or
+        sensor and exclude it.</li>
+    </ul>
+    <div class="callout warn">
+      <span class="callout-title">A rejected measurement is information too</span>
+      <p>
+        If you reject many measurements in a row, the filter is probably mis-tuned, not the sensor.
+        Log rejections and inspect the innovation history before increasing thresholds.
+      </p>
+    </div>
+
+    <h2>Simulation: fuse, then fault</h2>
+    <p>
+      The example fuses a drifting INS with noisy GNSS, then injects a 50 m GNSS bias step. It shows
+      the unfiltered, gated and ungated solutions side by side.
+    </p>
+    <pre><code>uv run python learn/examples/08_ins_gnss_fusion.py</code></pre>
+    <figure>
+      <img src="assets/plots/ins_gnss_fusion.svg" alt="INS and GNSS fusion with a fault">
+      <figcaption>INS/GNSS fusion with an injected GNSS fault. Gating rejects the corrupted measurements and the INS carries the solution until the fault clears.</figcaption>
+    </figure>
+
+    <h2>Exercise 8 &mdash; trust but verify</h2>
+    <ol>
+      <li>Turn GNSS off for 30 s and measure how far the INS drifts.</li>
+      <li>Inject a bias step and tune the NIS gate to catch it quickly.</li>
+      <li>Lower the gate until false alarms dominate; find the balance.</li>
+      <li>Run a consistency check: does the reported \(P\) match the actual error?</li>
+    </ol>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>What is the difference between loosely and tightly coupled?</summary>
+        <p>Loosely coupled uses the receiver's position/velocity solution; tightly coupled uses raw pseudoranges and range rates.</p>
+      </details>
+      <details>
+        <summary>What does innovation gating do?</summary>
+        <p>It rejects measurements whose innovation is improbably large given the predicted covariance and measurement noise.</p>
+      </details>
+      <details>
+        <summary>What is NIS?</summary>
+        <p>The normalized innovation squared, a chi-square statistic used to check consistency and detect faults.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>00 · Setup &amp; Tooling — Navigation Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="00">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Foundations</div>
+      <h1>Setup &amp; Tooling</h1>
+      <p class="lede">
+        Get the site, the Python environment and the estimator stack talking to each other. By the
+        end you will have fused a noisy measurement into a running estimate and know where everything
+        lives.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~1 hour</span>
+        <span class="chip">Python 3.12+</span>
+        <span class="chip">NumPy &middot; SciPy</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Open the course site and navigate between modules.</li>
+      <li>Run a Python script inside the project environment using <code>uv</code>.</li>
+      <li>Recognize the linear-algebra, integration and estimation tools we will use all course.</li>
+      <li>Agree on units, frames and notation before the geometry starts.</li>
+    </ol>
+
+    <h2>What you need</h2>
+    <div class="card">
+      <p>The repository already contains everything:</p>
+      <ul>
+        <li><code>numpy</code>, <code>scipy</code>, <code>matplotlib</code>, <code>sympy</code> and <code>control</code> in <code>pyproject.toml</code>.</li>
+        <li>A virtual environment in <code>.venv/</code> managed by <code>uv</code>.</li>
+        <li>This site in <code>learn/</code> and runnable scripts in <code>learn/examples/</code>.</li>
+      </ul>
+      <p style="margin-bottom:0">If <code>uv</code> is new to you: it is a fast Python package and environment manager. <code>uv run &lt;command&gt;</code> executes a command inside the project environment.</p>
+    </div>
+
+    <h2>Open the site</h2>
+    <p>Two options, both fine:</p>
+    <ol>
+      <li><strong>Just open it.</strong> Double-click <code>learn/index.html</code>. Everything except the online math renderer works from <code>file://</code>.</li>
+      <li><strong>Serve it locally</strong> (recommended if math or copy buttons behave oddly):</li>
+    </ol>
+    <pre><code>uv run python -m http.server 8002 --directory learn</code></pre>
+    <p>Then visit <code>http://localhost:8002</code>. Press <code>Ctrl+C</code> in the terminal to stop it.</p>
+
+    <div class="callout">
+      <span class="callout-title">Math rendering</span>
+      <p>
+        Equations are typeset with KaTeX from a CDN, so the first load needs internet. If you are
+        offline the raw LaTeX still appears inside <code>\( \dots \)</code>; the meaning is intact.
+      </p>
+    </div>
+
+    <h2>Verify the toolbox</h2>
+    <p>From the repository root, run the environment check:</p>
+    <pre><code>uv run python learn/examples/00_environment_check.py</code></pre>
+    <p>You should see version numbers and a short 1D Kalman-filter summary. If that works, you are ready.</p>
+
+    <h2>The five tools you will reuse</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Tool</th><th>Meaning</th><th>You will use it for</th></tr></thead>
+        <tbody>
+          <tr><td><code>np.ndarray</code></td><td>Vectors, matrices, covariance</td><td>State and uncertainty</td></tr>
+          <tr><td><code>A @ x</code></td><td>Matrix-vector product</td><td>Rotations and linearized models</td></tr>
+          <tr><td><code>np.linalg.inv / solve</code></td><td>Linear solve</td><td>Least squares and Kalman gains</td></tr>
+          <tr><td><code>scipy.integrate.solve_ivp</code></td><td>ODE integration</td><td>Inertial mechanization</td></tr>
+          <tr><td><code>np.random.default_rng()</code></td><td>Reproducible randomness</td><td>Sensor noise and Monte Carlo</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Conventions we will keep</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Thing</th><th>Convention</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr><td>Frame</td><td>NED for local navigation (north, east, down)</td><td>Matches most flight software and maps</td></tr>
+          <tr><td>Attitude</td><td>quaternion, body-to-navigation, scalar first</td><td>No gimbal lock; easy propagation</td></tr>
+          <tr><td>Units</td><td>SI (m, kg, s, rad) except GNSS lat/lon in degrees</td><td>Consistency at the physics layer</td></tr>
+          <tr><td>Gravity</td><td>\(9.80665\,\text{m/s}^2\) unless stated</td><td>Standard value</td></tr>
+          <tr><td>Measurement</td><td>\(z = h(x) + v\)</td><td>Standard estimation notation</td></tr>
+          <tr><td>Covariance</td><td>\(P\), symmetric positive semi-definite</td><td>Uncertainty of the estimate</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Exercise 0 &mdash; predict, then run</h2>
+    <p>Open <code>learn/examples/06_kalman_1d.py</code>. Before running it, answer on paper:</p>
+    <ol>
+      <li>If the process is noisier, should the filter trust measurements more or less?</li>
+      <li>If the sensor is noisier, should the Kalman gain go up or down?</li>
+      <li>What does the covariance converge to if the model and noise are constant?</li>
+    </ol>
+    <p>Now run it and compare.</p>
+    <pre><code>uv run python learn/examples/06_kalman_1d.py</code></pre>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <p>You are done with this module when you can answer these without looking:</p>
+      <details>
+        <summary>What is a navigation state?</summary>
+        <p>The quantities needed to describe motion: at minimum position, velocity and attitude, plus sensor biases in a real filter.</p>
+      </details>
+      <details>
+        <summary>Why use NED?</summary>
+        <p>It is a local tangent frame aligned with north, east and down, which makes gravity and map-like navigation intuitive.</p>
+      </details>
+      <details>
+        <summary>What does the covariance matrix mean?</summary>
+        <p>The estimated uncertainty and correlations of the state; its diagonal entries are variances.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

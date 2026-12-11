@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>03 · Proportional Navigation — Guidance Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="03">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Guidance Laws</div>
+      <h1>Proportional Navigation</h1>
+      <p class="lede">
+        The workhorse of homing guidance for seventy years. Command a turn rate proportional to the
+        line-of-sight rate, and a constant-bearing collision course emerges on its own.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~3 hours</span>
+        <span class="chip">Homing</span>
+        <span class="chip">Navigation constant</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>State the proportional navigation (PN) law and the meaning of each symbol.</li>
+      <li>Explain why driving LOS rate to zero produces an intercept.</li>
+      <li>Choose a navigation constant and predict the resulting trajectory shape.</li>
+      <li>Distinguish true PN from pure PN.</li>
+    </ol>
+
+    <h2>The law</h2>
+    <p>
+      Proportional navigation commands lateral acceleration proportional to the LOS rate:
+    </p>
+    \[
+      \mathbf{a}_{\text{cmd}} = N V_c \,\dot\lambda \;\hat{\mathbf{n}},
+    \]
+    <p>
+      where \(N\) is the navigation constant (typically 3&ndash;5), \(V_c\) is the closing velocity,
+      \(\dot\lambda\) is the LOS rate, and \(\hat{\mathbf n}\) is the unit vector perpendicular to the
+      LOS in the direction that reduces \(\dot\lambda\). In scalar 2D form:
+    </p>
+    \[
+      a_{\text{cmd}} = N V_c \dot\lambda.
+    \]
+    <p>
+      Think of it as a feedback loop whose error is the LOS rate. The gain is \(N V_c\), which grows
+      as the rocket closes, so the endgame becomes stiffer and stiffer. That is exactly what you
+      want: the last few hundred milliseconds dominate miss distance.
+    </p>
+
+    <h2>Why it works</h2>
+    <p>
+      A constant-bearing collision course has \(\dot\lambda = 0\). If the rocket is not on one,
+      \(\dot\lambda\) is nonzero, and the command turns the velocity vector until the LOS stops
+      rotating. Once \(\dot\lambda = 0\), the command is zero and the geometry is frozen &mdash; the
+      rocket and target are on a collision triangle. PN is therefore a regulator on the quantity we
+      derived in Module 01.
+    </p>
+    <div class="callout tip">
+      <span class="callout-title">Gain intuition</span>
+      <p>
+        \(N\) small: lazy, curved paths and large miss. \(N\) too large: aggressive commands,
+        sensitivity to noise and autopilot lag, possible oscillation. \(N \approx 3\) gives a
+        near-optimal intercept against a non-maneuvering target; \(N = 4\text{&ndash;}5\) buys margin
+        against maneuvers at the cost of actuator demand.
+      </p>
+    </div>
+
+    <h2>True PN versus pure PN</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Variant</th><th>Command direction</th><th>Behavior</th></tr></thead>
+        <tbody>
+          <tr><td>True PN (TPN)</td><td>Perpendicular to the LOS</td><td>Standard, best against crossing targets</td></tr>
+          <tr><td>Pure PN (PPN)</td><td>Perpendicular to the rocket velocity</td><td>Simpler autopilot interface, slightly different path</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      In 2D the two differ by a factor of \(\cos(\lambda - \psi)\). Early in flight, when the heading
+      error is large, the difference matters; near the endgame they converge.
+    </p>
+
+    <h2>Discrete implementation</h2>
+    <p>At each time step of a simulation or flight computer:</p>
+    <pre><code>r = target_pos - rocket_pos
+v = target_vel - rocket_vel
+R = np.linalg.norm(r)
+Vc = -np.dot(r, v) / R
+lambda_dot = (r[0] * v[1] - r[1] * v[0]) / R**2
+
+a_cmd = N * Vc * lambda_dot
+# apply perpendicular to the LOS, then limit and lag it</code></pre>
+
+    <h2>Simulation: sweep the navigation constant</h2>
+    <p>
+      The example flies one crossing-target scenario at \(N = 1, 2, 3, 4, 5\) and reports miss
+      distance, peak acceleration and flight time.
+    </p>
+    <pre><code>uv run python learn/examples/03_proportional_navigation.py</code></pre>
+    <figure>
+      <img src="assets/plots/pn_trajectories.svg" alt="PN trajectories for several navigation constants">
+      <figcaption>PN trajectories for \(N = 1\) through \(5\). Low gains curve; high gains straighten the path but raise acceleration demand.</figcaption>
+    </figure>
+
+    <h2>Exercise 3 &mdash; tune and break it</h2>
+    <ol>
+      <li>At which \(N\) does miss distance stop improving? Why?</li>
+      <li>Add a 0.2 s autopilot lag and repeat. Which \(N\) is now best?</li>
+      <li>Add Gaussian seeker noise on \(\dot\lambda\). How does high \(N\) amplify it?</li>
+      <li>Show that with a non-maneuvering target and perfect sensing, \(N=3\) is close to optimal.</li>
+    </ol>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>What does PN regulate, and to what value?</summary>
+        <p>The line-of-sight rate \(\dot\lambda\), driven to zero, yielding a constant-bearing collision course.</p>
+      </details>
+      <details>
+        <summary>Why does the effective gain grow during flight?</summary>
+        <p>The gain is \(N V_c\), and \(V_c\) typically increases as range closes and relative speed along the LOS grows.</p>
+      </details>
+      <details>
+        <summary>What happens as \(N\to\infty\)?</summary>
+        <p>The command becomes infinitely stiff: instant correction of any LOS rate, which is impossible with real actuators and noise.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

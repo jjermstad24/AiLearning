@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>06 · State Space — Controls Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="06">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Modeling</div>
+      <h1>State Space</h1>
+      <p class="lede">
+        State space is the native language of modern control. It handles multiple inputs and outputs,
+        nonlinear models become linear ones through the Jacobian, and it is the form LQR and Kalman
+        filters are written in.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~2.5 hours</span>
+        <span class="chip">A, B, C, D</span>
+        <span class="chip">controllability</span>
+        <span class="chip">observability</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Write the state-space form and explain what each matrix does.</li>
+      <li>Convert between ODEs, transfer functions and state space.</li>
+      <li>Use eigenvalues for stability.</li>
+      <li>Test controllability and observability, and say why each matters.</li>
+      <li>Discretize a continuous model for a digital controller.</li>
+    </ol>
+
+    <h2>1. The form</h2>
+    \[ \dot{x}(t) = A x(t) + B u(t), \qquad y(t) = C x(t) + D u(t). \]
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Symbol</th><th>Shape</th><th>Role</th></tr></thead>
+        <tbody>
+          <tr><td>\(x\)</td><td>\(n\times1\)</td><td>State: the smallest set of variables that, with future inputs, determines the future</td></tr>
+          <tr><td>\(u\)</td><td>\(m\times1\)</td><td>Inputs (torques, voltages, thrust)</td></tr>
+          <tr><td>\(y\)</td><td>\(p\times1\)</td><td>Outputs (what sensors measure)</td></tr>
+          <tr><td>\(A\)</td><td>\(n\times n\)</td><td>Internal dynamics</td></tr>
+          <tr><td>\(B\)</td><td>\(n\times m\)</td><td>How inputs enter</td></tr>
+          <tr><td>\(C\)</td><td>\(p\times n\)</td><td>What is measured</td></tr>
+          <tr><td>\(D\)</td><td>\(p\times m\)</td><td>Direct feedthrough (often zero)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      The key idea is minimality: knowing \(x(t_0)\) plus the future input is enough to predict
+      everything. For mechanical systems the states are almost always positions and velocities.
+    </p>
+
+    <h2>2. From a transfer function to state space</h2>
+    <p>For a strictly proper third-order transfer function</p>
+    \[ G(s) = \frac{b_2s^2+b_1s+b_0}{s^3+a_2s^2+a_1s+a_0}, \]
+    <p>the <strong>controllable canonical form</strong> is</p>
+    \[ A = \begin{bmatrix}0&1&0\\0&0&1\\-a_0&-a_1&-a_2\end{bmatrix},\quad
+       B = \begin{bmatrix}0\\0\\1\end{bmatrix},\quad
+       C = \begin{bmatrix}b_0&b_1&b_2\end{bmatrix},\quad D=0. \]
+    <p>
+      There are infinitely many valid state-space realizations of the same transfer function; they
+      differ by a change of state coordinates. The canonical form is just a convenient default. In
+      Python:
+    </p>
+    <pre><code>import control as ct
+
+G = ct.tf([1, 2], [1, 3, 2])     # (s + 2) / (s^2 + 3s + 2)
+sys = ct.tf2ss(G)
+print(sys.A, sys.B, sys.C, sys.D)</code></pre>
+
+    <h2>3. Poles are eigenvalues</h2>
+    <p>The unforced dynamics are \(\dot{x}=Ax\), with solution \(x(t)=e^{At}x(0)\). The eigenvalues of \(A\) set the modes, so they are the poles of the system:</p>
+    \[ \det(sI-A)=0 \quad\Longleftrightarrow\quad \text{poles of } G(s). \]
+    <p>
+      Stability requires every eigenvalue to have strictly negative real part. For the single-axis
+      satellite with damping, \(A=\begin{bmatrix}0&1\\0&-c/J\end{bmatrix}\) has eigenvalues
+      \(0\) and \(-c/J\), matching the intuition: a free integrator plus a decaying mode.
+    </p>
+
+    <h2>4. Controllability</h2>
+    <p>
+      A system is <strong>controllable</strong> if the input can drive the state anywhere in finite
+      time. The rank test uses the controllability matrix
+    </p>
+    \[ \mathcal{C} = \begin{bmatrix}B & AB & A^2B & \cdots & A^{n-1}B\end{bmatrix}. \]
+    <p>The system is controllable if and only if \(\operatorname{rank}(\mathcal{C})=n\). An equivalent eigenvalue test (PBH) is</p>
+    \[ \operatorname{rank}\begin{bmatrix}\lambda I - A & B\end{bmatrix}=n \quad \text{for every eigenvalue } \lambda. \]
+    <p>If a mode is uncontrollable, no state-feedback controller can move it. This is a property of the plant and actuator placement, not of your tuning.</p>
+
+    <h2>5. Observability</h2>
+    <p>
+      A system is <strong>observable</strong> if the output history is enough to reconstruct the
+      state. The observability matrix is
+    </p>
+    \[ \mathcal{O} = \begin{bmatrix}C\\ CA\\ CA^2\\ \vdots\\ CA^{n-1}\end{bmatrix}, \]
+    <p>and the system is observable if and only if \(\operatorname{rank}(\mathcal{O})=n\). The PBH version is</p>
+    \[ \operatorname{rank}\begin{bmatrix}\lambda I - A\\ C\end{bmatrix}=n \quad \text{for every eigenvalue } \lambda. \]
+    <p>
+      Observability is the precondition for state estimation. If an unmeasured mode is invisible in
+      the sensors, no filter can recover it. Module 09 lives on this fact.
+    </p>
+
+    <div class="callout tip">
+      <span class="callout-title">Controllable + observable</span>
+      <p>
+        Controllability means you can <em>act</em> on every mode. Observability means you can
+        <em>see</em> every mode. A well-posed control problem needs both: you can only control what
+        you can see, and you can only estimate what the inputs can influence.
+      </p>
+    </div>
+
+    <h2>6. Doing it in Python</h2>
+    <pre><code>import numpy as np
+import control as ct
+
+J, c = 0.05, 0.01
+A = np.array([[0.0, 1.0], [0.0, -c / J]])
+B = np.array([[0.0], [1.0 / J]])
+C = np.array([[1.0, 0.0]])
+D = np.array([[0.0]])
+
+axis = ct.ss(A, B, C, D,
+             states=["theta", "theta_dot"],
+             inputs=["torque"],
+             outputs=["angle"])
+
+print("poles:", axis.poles())
+print("ctrb rank:", np.linalg.matrix_rank(ct.ctrb(A, B)), "of", A.shape[0])
+print("obsv rank:", np.linalg.matrix_rank(ct.obsv(A, C)), "of", A.shape[0])
+
+Ts = 0.01
+axis_d = ct.c2d(axis, Ts, method="zoh")
+print(axis_d)</code></pre>
+    <p>
+      The discrete model \(x_{k+1}=A_d x_k+B_d u_k\) is what actually runs on a flight computer.
+      Zero-order hold is the right default when the input is held constant between samples.
+    </p>
+
+    <h2>Exercise 6 &mdash; build and interrogate a model</h2>
+    <p>Use the mass&ndash;spring&ndash;damper \(m\ddot{x}+c\dot{x}+kx=F\) with \(m=1,\ c=0.5,\ k=4\).</p>
+    <ol>
+      <li>Write \(A,B,C,D\) with states \([x,\dot{x}]\) and output \(x\).</li>
+      <li>Compute the eigenvalues. Is it stable? Underdamped or overdamped?</li>
+      <li>Is it controllable from \(F\)? Is it observable from \(x\)?</li>
+      <li>What happens to observability if the only measurement is acceleration \(\ddot{x}\)? (Hint: use \(C=\begin{bmatrix}-k/m & -c/m\end{bmatrix}\) with \(D=1/m\).)</li>
+      <li>Discretize with \(T_s=0.02\) s and compare the continuous and discrete step responses.</li>
+    </ol>
+    <details>
+      <summary>Show answer for (1)&ndash;(3)</summary>
+      <p>\(A=\begin{bmatrix}0&1\\-4&-0.5\end{bmatrix}\), \(B=\begin{bmatrix}0\\1\end{bmatrix}\), \(C=\begin{bmatrix}1&0\end{bmatrix}\), \(D=0\).</p>
+      <p>Eigenvalues \(-0.25\pm j1.98\): stable and underdamped. The controllability and observability matrices both have rank 2, so the model is controllable and observable.</p>
+    </details>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>What does the \(C\) matrix represent physically?</summary>
+        <p>It maps states to measured outputs. Changing \(C\) simulates adding or removing sensors.</p>
+      </details>
+      <details>
+        <summary>Why must a mode be controllable to be controlled?</summary>
+        <p>If the input has no influence on a mode, no feedback law can change its evolution; the mode is structurally unreachable.</p>
+      </details>
+      <details>
+        <summary>Why discretize?</summary>
+        <p>Digital controllers update at discrete sample instants, so the design and implementation must use \(A_d,B_d\) (and often a discrete estimator) rather than the continuous matrices.</p>
+      </details>
+    </div>
+
+    <p><strong>Next:</strong> learn to judge robustness in <a href="07-stability-frequency.html">07 &middot; Stability &amp; Frequency Response</a>.</p>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>08 · Controller Design — Controls Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="08">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Design</div>
+      <h1>Controller Design</h1>
+      <p class="lede">
+        With a state-space model in hand, design stops being trial and error. Pole placement puts
+        the closed-loop eigenvalues exactly where you want them; LQR chooses them by trading state
+        error against control effort.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~3 hours</span>
+        <span class="chip">pole placement</span>
+        <span class="chip">LQR</span>
+        <span class="chip">observer</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Design a state-feedback gain by pole placement.</li>
+      <li>Design an LQR controller and reason about \(Q\) and \(R\).</li>
+      <li>Combine an observer with state feedback using the separation principle.</li>
+      <li>Add integral action and respect actuator limits.</li>
+    </ol>
+
+    <h2>1. State feedback</h2>
+    <p>Assume the full state is available and apply</p>
+    \[ u = -Kx. \]
+    <p>The closed loop becomes</p>
+    \[ \dot{x} = (A-BK)x, \]
+    <p>so the eigenvalues of \(A-BK\) are the closed-loop poles. If the pair \((A,B)\) is controllable, we can place them anywhere (with complex poles in conjugate pairs). This is the modern counterpart of choosing a desired damping and natural frequency.</p>
+
+    <h3>Pole placement</h3>
+    <pre><code>import numpy as np
+import control as ct
+
+J = 0.05
+A = np.array([[0.0, 1.0], [0.0, 0.0]])
+B = np.array([[0.0], [1.0 / J]])
+C = np.array([[1.0, 0.0]])
+
+desired = [-1.2 + 0.9j, -1.2 - 0.9j]
+K = ct.place(A, B, desired)
+print("K =", K)
+print("closed-loop poles:", np.linalg.eigvals(A - B @ K))</code></pre>
+    <p>
+      In practice pick poles that are fast enough for the spec but not so fast that the control
+      effort becomes unrealistic. For a second-order pair, \(-\zeta\omega_n \pm j\omega_n\sqrt{1-\zeta^2}\)
+      is a good starting point.
+    </p>
+
+    <h2>2. Reference tracking</h2>
+    <p>Pure \(u=-Kx\) regulates to the origin. To track a constant reference \(r\), add a feedforward gain:</p>
+    \[ u = -Kx + N r. \]
+    <p>At steady state,</p>
+    \[ x_{ss} = -(A-BK)^{-1}BN\,r, \qquad y_{ss}=Cx_{ss}=r, \]
+    <p>so for a single output,</p>
+    \[ N = \frac{-1}{C(A-BK)^{-1}B}. \]
+    <pre><code>Acl = A - B @ K
+N = 1.0 / np.asarray(ct.dcgain(ct.ss(Acl, B, C, 0))).item()
+print("feedforward N =", N)</code></pre>
+
+    <h2>3. Linear quadratic regulator (LQR)</h2>
+    <p>Instead of placing poles by hand, choose a cost that penalizes state error and control effort:</p>
+    \[ J = \int_0^\infty \left(x^T Q x + u^T R u\right)dt. \]
+    <p>The optimal controller is \(u=-Kx\) with</p>
+    \[ K = R^{-1}B^T P, \]
+    <p>where \(P\) solves the continuous-time algebraic Riccati equation:</p>
+    \[ A^T P + PA - PBR^{-1}B^T P + Q = 0. \]
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Knob</th><th>Effect of increasing it</th></tr></thead>
+        <tbody>
+          <tr><td>\(Q\) on a state</td><td>Penalizes deviations more; that state is driven harder/faster</td></tr>
+          <tr><td>\(R\)</td><td>Penalizes control effort; gains drop, response slows, actuator use falls</td></tr>
+          <tr><td>Overall \(Q/R\) scale</td><td>Sets the aggressiveness; only the ratio matters for the gain</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <pre><code>Q = np.diag([20.0, 2.0])     # angle error matters more than rate error
+R = np.array([[1.0]])          # torque is expensive
+K, P, eig = ct.lqr(A, B, Q, R)
+print("K =", K)
+print("closed-loop poles:", eig)</code></pre>
+    <p>
+      LQR is not magic robustness: it has good margins at the plant input for a nominal model, but
+      unmodeled dynamics, delays and saturation still have to be checked.
+    </p>
+
+    <figure>
+      <img src="assets/plots/lqr_vs_pd.svg" alt="Step response comparison of PD/pole placement and LQR">
+      <figcaption>
+        The same 1-axis attitude plant under PD (pole placement) and LQR. Different \(Q,R\) give
+        different speed/effort tradeoffs; both can meet a reasonable step spec, and neither is
+        universally "better".
+      </figcaption>
+    </figure>
+
+    <h2>4. Observer-based control</h2>
+    <p>Real sensors do not give you the full state. Build an estimate \(\hat{x}\) with a Luenberger observer:</p>
+    \[ \dot{\hat{x}} = A\hat{x} + Bu + L\left(y - C\hat{x}\right) = (A-LC)\hat{x} + Bu + Ly, \]
+    <p>then use \(u=-K\hat{x}\). The error \(e=x-\hat{x}\) obeys \(\dot{e}=(A-LC)e\), so the observer poles are the eigenvalues of \(A-LC\).</p>
+    <div class="callout tip">
+      <span class="callout-title">Separation principle</span>
+      <p>
+        You can design \(K\) (for \(A-BK\)) and \(L\) (for \(A-LC\)) independently, then combine
+        them. The closed-loop poles are the union of the controller and observer poles. Design the
+        observer somewhat faster than the controller, but not so fast that it amplifies noise.
+      </p>
+    </div>
+    <pre><code>observer_poles = [-4.0, -4.0]          # faster than the controller
+L = ct.place(A.T, C.T, observer_poles).T
+print("observer gain L =", L)
+print("observer poles:", np.linalg.eigvals(A - L @ C))</code></pre>
+
+    <h2>5. Integral action in state space</h2>
+    <p>To reject constant disturbances, augment the state with the integral of the output error:</p>
+    \[ \dot{z} = r - y = r - Cx. \]
+    <p>The augmented system is</p>
+    \[ \begin{bmatrix}\dot{x}\\ \dot{z}\end{bmatrix} = \begin{bmatrix}A & 0\\ -C & 0\end{bmatrix}\begin{bmatrix}x\\ z\end{bmatrix} + \begin{bmatrix}B\\ 0\end{bmatrix}u + \begin{bmatrix}0\\ 1\end{bmatrix}r, \]
+    <p>and a state-feedback gain \(K_a=\begin{bmatrix}K_x & K_i\end{bmatrix}\) on the augmented state gives</p>
+    \[ u = -K_x x - K_i z. \]
+    <p>This is the state-space analogue of a PI controller, and it is what the satellite capstone uses to reject persistent disturbance torque.</p>
+
+    <h2>6. Actuator limits are part of the design</h2>
+    <ul>
+      <li><strong>Saturation:</strong> reaction wheels have a maximum torque. Simulate with a clamp, not just the linear model.</li>
+      <li><strong>Momentum limits:</strong> a wheel cannot absorb unlimited momentum; plan desaturation (e.g. with magnetorquers).</li>
+      <li><strong>Rate limits:</strong> command changes are not instantaneous.</li>
+      <li><strong>Anti-windup:</strong> if you add integral action, protect it from winding up during saturation.</li>
+    </ul>
+
+    <h2>7. PID vs LQR vs pole placement</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>PID</th><th>Pole placement</th><th>LQR</th></tr></thead>
+        <tbody>
+          <tr><td>Model needed</td><td>Mostly tuning, model helps</td><td>State-space (A,B)</td><td>State-space (A,B)</td></tr>
+          <tr><td>Tuning intuition</td><td>Very high</td><td>Medium (pole locations)</td><td>Medium (\(Q,R\) tradeoff)</td></tr>
+          <tr><td>MIMO</td><td>Awkward</td><td>Natural</td><td>Natural</td></tr>
+          <tr><td>Optimality</td><td>No</td><td>No</td><td>Yes, for the chosen cost</td></tr>
+          <tr><td>Observer needed</td><td>No (output feedback)</td><td>Yes for full state</td><td>Yes for full state</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Exercise 8 &mdash; design both ways</h2>
+    <p>Use the 1-axis satellite \(A=\begin{bmatrix}0&1\\0&-c/J\end{bmatrix}\), \(B=\begin{bmatrix}0\\1/J\end{bmatrix}\), \(C=\begin{bmatrix}1&0\end{bmatrix}\) with \(J=0.05\), \(c=0.01\).</p>
+    <ol>
+      <li>Choose controller poles at \(-1.2\pm0.9j\) and compute \(K\) with <code>ct.place</code>. Compute \(N\) and verify a unit step settles with low overshoot.</li>
+      <li>Design an LQR with \(Q=\mathrm{diag}(20,2)\), \(R=1\). Compare the gain and closed-loop poles to part 1.</li>
+      <li>Halve \(R\) and double it. What happens to control effort and settling time?</li>
+      <li>Design an observer with poles at \(-4,-4\), then simulate the combined observer-based controller from an initial state error. Confirm the state estimate converges.</li>
+      <li>Add a constant disturbance torque and integral action. Verify the steady-state angle error goes to zero.</li>
+    </ol>
+    <details>
+      <summary>Hint</summary>
+      <p>For the combined simulation, integrate the plant and observer together:
+      \(\dot{x}=Ax+Bu+d\), \(\dot{\hat{x}}=A\hat{x}+Bu+L(y-C\hat{x})\), \(u=-K\hat{x}\).
+      Use <code>scipy.integrate.solve_ivp</code> or a simple fixed-step loop.</p>
+    </details>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>What are the closed-loop poles with \(u=-Kx\)?</summary>
+        <p>The eigenvalues of \(A-BK\).</p>
+      </details>
+      <details>
+        <summary>What does increasing \(R\) do in LQR?</summary>
+        <p>It makes control more expensive, so the gain gets smaller and the response is generally slower with less actuator effort.</p>
+      </details>
+      <details>
+        <summary>Why is the separation principle useful?</summary>
+        <p>It lets you design the controller and observer independently and then combine them; the closed-loop eigenvalues are the union of the two designs.</p>
+      </details>
+    </div>
+
+    <p><strong>Next:</strong> estimate what you cannot measure in <a href="09-state-estimation.html">09 &middot; State Estimation &amp; Kalman</a>.</p>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

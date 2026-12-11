@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>01 · Math Refresher — Controls Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="01">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Foundations</div>
+      <h1>Math Refresher</h1>
+      <p class="lede">
+        Four tools carry almost the whole course: complex numbers, the Laplace transform,
+        first-order ODEs, and eigenvalues. We will build just enough fluency to use them, not to
+        pass an exam on them.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~2.5 hours</span>
+        <span class="chip">complex numbers</span>
+        <span class="chip">Laplace</span>
+        <span class="chip">eigenvalues</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Move between time domain, <code>s</code>-domain and the complex plane.</li>
+      <li>Transform a linear ODE into a transfer function.</li>
+      <li>Read poles and zeros and use them to judge stability.</li>
+      <li>Connect eigenvalues of a matrix to the poles of a system.</li>
+    </ol>
+
+    <h2>1. Complex numbers and the <code>s</code>-plane</h2>
+    <p>
+      A complex number is \(s = \sigma + j\omega\). Euler's formula ties exponentials to
+      oscillations:
+    </p>
+    \[ e^{j\theta} = \cos\theta + j\sin\theta. \]
+    <p>
+      So \(e^{(\sigma + j\omega)t} = e^{\sigma t}\big(\cos\omega t + j\sin\omega t\big)\).
+      The real part \(\sigma\) controls <strong>growth or decay</strong>; the imaginary part
+      \(\omega\) controls <strong>oscillation frequency</strong>. That single sentence explains
+      most of the <code>s</code>-plane.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Location of a pole</th><th>Time-domain behavior</th></tr></thead>
+        <tbody>
+          <tr><td>\(\sigma &lt; 0,\ \omega = 0\)</td><td>Decaying exponential (stable, no oscillation)</td></tr>
+          <tr><td>\(\sigma &lt; 0,\ \omega \neq 0\)</td><td>Decaying oscillation (stable, underdamped)</td></tr>
+          <tr><td>\(\sigma = 0,\ \omega \neq 0\)</td><td>Constant-amplitude oscillation (marginally stable)</td></tr>
+          <tr><td>\(\sigma &gt; 0\)</td><td>Growing response (unstable)</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>2. The Laplace transform</h2>
+    <p>For a signal \(y(t)\) with \(t \ge 0\),</p>
+    \[ Y(s) = \mathcal{L}\{y(t)\} = \int_0^\infty y(t)\,e^{-st}\,dt. \]
+    <p>The property that matters most is differentiation:</p>
+    \[ \mathcal{L}\{\dot{y}(t)\} = sY(s) - y(0). \]
+    <p>
+      With zero initial conditions this turns derivatives into multiplication by \(s\), which is
+      why ODEs become algebra. A few pairs worth keeping nearby:
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>\(y(t)\)</th><th>\(Y(s)\)</th><th>Use</th></tr></thead>
+        <tbody>
+          <tr><td>Unit impulse \(\delta(t)\)</td><td>\(1\)</td><td>Impulse response</td></tr>
+          <tr><td>Unit step \(1(t)\)</td><td>\(1/s\)</td><td>Step response</td></tr>
+          <tr><td>Ramp \(t\)</td><td>\(1/s^2\)</td><td>Tracking and type tests</td></tr>
+          <tr><td>\(e^{-at}\)</td><td>\(1/(s+a)\)</td><td>First-order decay</td></tr>
+          <tr><td>\(\sin(\omega t)\)</td><td>\(\omega/(s^2+\omega^2)\)</td><td>Oscillation</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout tip">
+      <span class="callout-title">The key idea</span>
+      <p>
+        Working in the <code>s</code>-domain is not a different physics. It is a change of
+        coordinates that replaces convolution and differential equations with multiplication and
+        polynomial algebra. Everything you compute there has a time-domain meaning.
+      </p>
+    </div>
+
+    <h2>3. From an ODE to a transfer function</h2>
+    <p>Take a first-order system with time constant \(\tau\), gain \(K\), input \(u\) and output \(y\):</p>
+    \[ \tau\,\dot{y}(t) + y(t) = K\,u(t). \]
+    <p>Transform both sides with zero initial conditions:</p>
+    \[ \tau sY(s) + Y(s) = K U(s). \]
+    <p>Factor and define the transfer function:</p>
+    \[ G(s) = \frac{Y(s)}{U(s)} = \frac{K}{\tau s + 1}. \]
+    <p>Now drive it with a unit step, \(U(s) = 1/s\):</p>
+    \[ Y(s) = \frac{K}{s(\tau s + 1)} = K\left(\frac{1}{s} - \frac{\tau}{\tau s + 1}\right). \]
+    <p>Inverting the transform gives the familiar exponential approach:</p>
+    \[ y(t) = K\left(1 - e^{-t/\tau}\right), \quad t \ge 0. \]
+
+    <figure>
+      <img src="assets/plots/first_order_step.svg" alt="First-order step responses for three time constants">
+      <figcaption>
+        Step response of \(G(s)=1/(\tau s+1)\) for \(\tau = 0.5, 1, 2\) s. At \(t=\tau\) the output
+        reaches 63.2% of its final value; settling to within 2% takes about \(4\tau\).
+      </figcaption>
+    </figure>
+
+    <h2>4. Poles, zeros and stability</h2>
+    <p>Write a transfer function as a ratio of polynomials:</p>
+    \[ G(s) = \frac{N(s)}{D(s)} = K\,\frac{(s-z_1)(s-z_2)\cdots}{(s-p_1)(s-p_2)\cdots}. \]
+    <ul>
+      <li><strong>Zeros</strong> \(z_i\) are roots of \(N(s)\). They shape where the response is blocked or damped.</li>
+      <li><strong>Poles</strong> \(p_i\) are roots of \(D(s)\). They set the natural modes of the response.</li>
+    </ul>
+    <p>A causal LTI system is <strong>stable</strong> when every pole has strictly negative real part, i.e. all poles lie in the open left half-plane.</p>
+
+    <h2>5. Linear algebra: eigenvalues are poles</h2>
+    <p>A state-space model is a first-order vector ODE:</p>
+    \[ \dot{x} = Ax + Bu, \qquad y = Cx + Du. \]
+    <p>With \(u=0\), the solution is \(x(t) = e^{At}x(0)\). The matrix exponential is governed by the eigenvalues of \(A\), found from</p>
+    \[ \det(\lambda I - A) = 0. \]
+    <p>
+      Those eigenvalues are exactly the poles of the transfer function. If \(A\) is
+      diagonalizable, each eigenvector is a direction that simply decays or grows as
+      \(e^{\lambda_i t}\). This is the bridge between the classical (transfer-function) view
+      and the modern (state-space) view.
+    </p>
+    <div class="callout">
+      <span class="callout-title">Quick check</span>
+      <p>
+        For \(\dot{x} = -2x\), the eigenvalue is \(\lambda=-2\), the pole is at \(s=-2\), and the
+        response decays like \(e^{-2t}\). One number, three equivalent descriptions.
+      </p>
+    </div>
+
+    <h2>Exercise 1 &mdash; derive it yourself</h2>
+    <p>
+      A mass \(m\) on a frictionless surface is pulled by force \(u\). Its position is \(x\).
+      Newton's law gives \(m\ddot{x} = u\).
+    </p>
+    <ol>
+      <li>Take the Laplace transform with zero initial conditions and find \(X(s)/U(s)\).</li>
+      <li>What are the poles? Is the open-loop system stable, marginally stable or unstable?</li>
+      <li>Now add viscous damping \(c\dot{x}\). Repeat (1) and (2).</li>
+    </ol>
+    <details>
+      <summary>Show answer</summary>
+      <p>(1) \(m s^2 X = U \Rightarrow G(s) = \dfrac{1}{m s^2}\).</p>
+      <p>(2) A double pole at \(s=0\). That is marginally stable: a constant force produces a ramp in position.</p>
+      <p>(3) \(m s^2 X + c s X = U \Rightarrow G(s) = \dfrac{1}{m s^2 + c s} = \dfrac{1}{s(ms+c)}\). Poles at \(s=0\) and \(s=-c/m\): still a pole on the imaginary axis, so marginally stable, but the damping term now decays transients.</p>
+    </details>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>Why does the Laplace transform turn derivatives into multiplication?</summary>
+        <p>Integration by parts gives \(\mathcal{L}\{\dot{y}\}=sY(s)-y(0)\), so with zero initial conditions each derivative contributes a factor of \(s\).</p>
+      </details>
+      <details>
+        <summary>What does a pole at \(s = -3 \pm 4j\) imply?</summary>
+        <p>A stable, decaying oscillation: envelope \(e^{-3t}\), angular frequency \(4\) rad/s.</p>
+      </details>
+      <details>
+        <summary>How do you find the poles of a state-space model?</summary>
+        <p>Compute the eigenvalues of \(A\) via \(\det(\lambda I - A)=0\).</p>
+      </details>
+    </div>
+
+    <p><strong>Next:</strong> turn these tools into system intuition in <a href="02-systems-and-signals.html">02 &middot; Signals &amp; Systems</a>.</p>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

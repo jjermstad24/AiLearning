@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>04 · PID Lab — Controls Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="04">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">PID</div>
+      <h1>PID Lab</h1>
+      <p class="lede">
+        A lab with teeth: a 1-axis satellite attitude loop with actuator saturation and noisy
+        sensors. You will start with proportional control, earn your way to PID, and then defend
+        the design against disturbance and noise.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~2.5 hours</span>
+        <span class="chip">hands-on</span>
+        <span class="chip">spec-driven</span>
+        <span class="chip">satellite axis</span>
+      </div>
+    </div>
+
+    <h2>Lab brief</h2>
+    <p>The plant is one rotational axis of a satellite driven by a reaction wheel:</p>
+    \[ \ddot{\theta} = \frac{1}{J}\left(u + d - c\dot{\theta}\right), \qquad y = \theta, \]
+    <p>with inertia \(J=0.05\ \mathrm{kg\,m^2}\), viscous friction \(c=0.01\ \mathrm{N\,m\,s}\), and a constant disturbance torque \(d\). In transfer-function form:</p>
+    \[ G(s) = \frac{1}{J s^2 + c s} = \frac{20}{s(s+0.2)}. \]
+    <p>The actuator is limited to \(|u| \le 0.2\ \mathrm{N\,m}\), and the angle sensor is noisy.</p>
+
+    <h3>Specifications</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Requirement</th><th>Target</th><th>How to check</th></tr></thead>
+        <tbody>
+          <tr><td>Step settling time (2%)</td><td>\(\le 4\) s</td><td><code>ct.step_info</code> &rarr; <code>SettlingTime</code></td></tr>
+          <tr><td>Overshoot</td><td>\(\le 10\%\)</td><td><code>Overshoot</code> field</td></tr>
+          <tr><td>Steady-state error, step</td><td>\(0\)</td><td>Final value vs reference</td></tr>
+          <tr><td>Steady-state error, constant disturbance</td><td>\(0\)</td><td>Simulate with \(d\neq 0\)</td></tr>
+          <tr><td>Command magnitude</td><td>\(\le 0.2\ \mathrm{N\,m}\)</td><td>Log the control signal</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout warn">
+      <span class="callout-title">Before you tune</span>
+      <p>
+        Predict the shape of the response from the plant. \(G(s)\) already has an integrator, so
+        proportional control gives zero steady-state error to a step &mdash; but it will oscillate
+        because there is almost no damping. That immediately tells you a derivative term matters
+        more here than an integral term.
+      </p>
+    </div>
+
+    <h2>Experiment 1 &mdash; proportional only</h2>
+    <p>Close the loop with \(C(s)=K_p\), pick a few gains, and record the metrics:</p>
+    <pre><code>import numpy as np
+import control as ct
+
+s = ct.tf("s")
+G = 1 / (0.05 * s**2 + 0.01 * s)
+
+for kp in [0.02, 0.05, 0.1, 0.2]:
+    closed = ct.feedback(kp * G, 1)
+    info = ct.step_info(closed, T=np.linspace(0, 20, 2000))
+    print(kp, {k: round(float(v), 3) for k, v in info.items()
+               if k in ("RiseTime", "SettlingTime", "Overshoot")})</code></pre>
+    <p>
+      You should see the classic trade: raising \(K_p\) speeds up the response but pushes the
+      lightly damped poles toward the imaginary axis, so the oscillation gets worse. P alone cannot
+      meet the spec.
+    </p>
+
+    <h2>Experiment 2 &mdash; add derivative damping</h2>
+    <p>Use \(C(s)=K_p+K_d s\). Design by placing the closed-loop poles where you want them.</p>
+    <p>With \(C=K_p+K_d s\), the characteristic polynomial is</p>
+    \[ J s^2 + (c+K_d)s + K_p. \]
+    <p>Pick a natural frequency \(\omega_n\) and damping \(\zeta\) you want, then solve:</p>
+    \[ K_p = J\omega_n^2, \qquad K_d = 2\zeta\omega_n J - c. \]
+    <p>
+      Start with \(\omega_n=1.2\) rad/s and \(\zeta=0.8\). Verify that the step response meets the
+      settling and overshoot specs. Then deliberately try \(\zeta=0.3\) and confirm the tradeoff.
+    </p>
+
+    <h2>Experiment 3 &mdash; reject a constant disturbance</h2>
+    <p>
+      Add \(d=0.01\ \mathrm{N\,m}\) after the loop has settled. With PD control the angle drifts to a
+      new equilibrium because the controller needs a nonzero error to generate a counter-torque.
+      Add integral action:
+    </p>
+    \[ C(s)=K_p+\frac{K_i}{s}+K_d s. \]
+    <p>
+      Increase \(K_i\) until the drift is removed without excessive overshoot. This is the cleanest
+      demonstration of why integrators exist.
+    </p>
+
+    <h2>Experiment 4 &mdash; saturation and anti-windup</h2>
+    <p>
+      Clamp the command to \(\pm 0.2\ \mathrm{N\,m}\). Ask for a large angle, so the controller
+      saturates. If you integrate blindly, watch the angle overshoot badly when the actuator comes
+      out of saturation. Then implement one anti-windup scheme and compare.
+    </p>
+    <pre><code>u = kp * e + ki * integral + kd * de
+u_sat = min(umax, max(-umax, u))
+
+# back-calculation: bleed the integrator toward the feasible command
+integral += (e + (u_sat - u) / Tt) * dt</code></pre>
+    <p>Try \(T_t\) in the range \(0.1\)&ndash;\(1.0\) s. A smaller \(T_t\) unwinds the integrator faster.</p>
+
+    <h2>Experiment 5 &mdash; noise and the derivative filter</h2>
+    <p>
+      Add zero-mean Gaussian noise to the angle measurement. With a raw finite difference, the
+      derivative term will amplify it into a jittery command. Replace the derivative with a
+      filtered version:
+    </p>
+    \[ D(s) = \frac{K_d s}{1 + \tau_f s}, \qquad \tau_f \approx \frac{K_d}{K_p N}, \]
+    <p>and sweep \(N\) from 1 (raw) to 20 (heavily filtered). Too much filtering removes the phase lead you need for damping; too little lets noise through.</p>
+
+    <h2>Diagnosis table</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Symptom</th><th>Likely cause</th><th>First fix</th></tr></thead>
+        <tbody>
+          <tr><td>Slow, droopy response</td><td>Not enough proportional gain</td><td>Raise \(K_p\), then add \(K_d\)</td></tr>
+          <tr><td>Oscillates forever</td><td>Too little damping</td><td>Add or raise \(K_d\)</td></tr>
+          <tr><td>Constant offset under disturbance</td><td>No integral action</td><td>Add \(K_i\), small at first</td></tr>
+          <tr><td>Big overshoot after large commands</td><td>Integral windup</td><td>Clamp or back-calculate</td></tr>
+          <tr><td>Jittery torque command</td><td>Derivative noise</td><td>Filter the derivative</td></tr>
+          <tr><td>Limits hit and stay hit</td><td>Unrealistic gains / actuator too small</td><td>Revisit the spec and the actuator sizing</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Deliverable</h2>
+    <div class="card">
+      <p>Write a script that:</p>
+      <ol style="margin-bottom:0">
+        <li>Defines the axis model with \(J\), \(c\), saturation and measurement noise.</li>
+        <li>Runs a closed-loop simulation you write yourself (not just <code>ct.feedback</code>), so saturation and noise are included.</li>
+        <li>Prints the step metrics and the peak command.</li>
+        <li>Plots tracking and the control signal, with and without integral action.</li>
+        <li>Has a short comment block explaining the final gains and why they meet each spec.</li>
+      </ol>
+    </div>
+    <p>
+      A runnable skeleton is in <code>learn/examples/03_pid_tuning.py</code>. It intentionally has
+      TODOs &mdash; fill them in rather than looking for a finished answer.
+    </p>
+    <pre><code>uv run python learn/examples/03_pid_tuning.py</code></pre>
+
+    <h2>Stretch goal</h2>
+    <p>
+      Repeat the lab with a transport delay of 0.05 s in the measurement path. Delays cost phase,
+      so you will have to lower the gains. This is a preview of the frequency-domain robustness
+      ideas in module 07.
+    </p>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>Why does PD meet the step spec but fail the disturbance spec?</summary>
+        <p>A double-integrator-like plant gives zero step error with P/PD, but a constant disturbance requires a nonzero steady error to produce a counter-torque. Only an integrator can hold zero error with zero net command.</p>
+      </details>
+      <details>
+        <summary>What does anti-windup actually change?</summary>
+        <p>It prevents the integrator state from accumulating while the actuator is saturated, so the loop does not have to "unwind" a large stored value after saturation ends.</p>
+      </details>
+      <details>
+        <summary>How do you know a gain set is too aggressive?</summary>
+        <p>Saturation is hit routinely, the command is jittery, overshoot climbs, and the response becomes sensitive to small changes in the plant or sample time.</p>
+      </details>
+    </div>
+
+    <p><strong>Next:</strong> stop guessing the plant and derive it in <a href="05-modeling-eom.html">05 &middot; Modeling &amp; EOM</a>.</p>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

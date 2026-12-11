@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>09 · Attitude Determination — Navigation Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="09">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Estimation</div>
+      <h1>Attitude Determination</h1>
+      <p class="lede">
+        Position and velocity are half the problem; a rocket also has to know which way it points.
+        Combine vector observations with TRIAD or a quaternion filter, and propagate between fixes
+        with the gyro.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~3 hours</span>
+        <span class="chip">TRIAD</span>
+        <span class="chip">Quaternions</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Determine attitude from two vector observations with TRIAD.</li>
+      <li>Propagate a quaternion with gyro data.</li>
+      <li>Fuse a star-tracker fix with gyro propagation.</li>
+      <li>Recognize singularities and observability limits.</li>
+    </ol>
+
+    <h2>The attitude problem</h2>
+    <p>
+      Attitude is the rotation \(C_b^n\) between body and navigation frames. Sensors give us vectors
+      in the body frame whose navigation-frame directions are known:
+    </p>
+    <ul>
+      <li>Magnetometer: Earth's magnetic field.</li>
+      <li>Sun sensor: direction to the Sun.</li>
+      <li>Star tracker: direction to one or more stars.</li>
+      <li>GNSS multi-antenna: baseline vectors.</li>
+    </ul>
+    <p>
+      A single vector only constrains two degrees of freedom (the rotation about that vector is free).
+      Two non-parallel vectors fully determine attitude.
+    </p>
+
+    <h2>TRIAD</h2>
+    <p>
+      Given a primary observation \(\mathbf v_1\) and secondary \(\mathbf v_2\) in the body frame, and
+      their known navigation-frame counterparts \(\mathbf w_1\), \(\mathbf w_2\), build orthonormal
+      triads:
+    </p>
+    \[
+      \mathbf t_1 = \frac{\mathbf v_1}{\|\mathbf v_1\|},
+      \qquad
+      \mathbf t_2 = \frac{\mathbf v_1 \times \mathbf v_2}{\|\mathbf v_1 \times \mathbf v_2\|},
+      \qquad
+      \mathbf t_3 = \mathbf t_1 \times \mathbf t_2,
+    \]
+    <p>and the same construction for \(\mathbf w\). Then</p>
+    \[
+      C_b^n = [\mathbf w_1\ \mathbf w_2\ \mathbf w_3]\,
+               [\mathbf t_1\ \mathbf t_2\ \mathbf t_3]^T.
+    \]
+    <p>
+      TRIAD trusts the primary vector completely and ignores the component of the secondary that is
+      not perpendicular to it. That asymmetry is fine when one sensor is much better than the other.
+    </p>
+
+    <h2>Gyro propagation</h2>
+    <p>
+      Between attitude fixes, integrate the quaternion:
+    </p>
+    \[
+      q_{k+1} = q_k \otimes \Delta q(\boldsymbol\omega_k \Delta t),
+      \qquad
+      \Delta q(\boldsymbol\phi) =
+      \begin{bmatrix}\cos(\|\boldsymbol\phi\|/2)\\ \dfrac{\boldsymbol\phi}{\|\boldsymbol\phi\|}\sin(\|\boldsymbol\phi\|/2)\end{bmatrix}.
+    \]
+    <p>
+      Normalize after every step. A gyro bias produces a slow attitude drift; the star tracker fixes
+      it. The filter that blends them is just the error-state Kalman filter from Module 08 with an
+      attitude measurement.
+    </p>
+
+    <h2>Fusing a fix</h2>
+    <p>
+      A star tracker returns a measured attitude \(C_{\text{meas}}\). The innovation is a small
+      rotation between measured and estimated attitudes:
+    </p>
+    \[
+      \delta\boldsymbol\theta = \operatorname{vee}\!\left(C_{\text{meas}}(C_b^n)^T - I\right),
+    \]
+    <p>
+      and it enters the update with an attitude measurement matrix \(H = [0\ \dots\ I\ \dots]\).
+      Because the measurement is an absolute attitude, it also observes part of the gyro bias.
+    </p>
+
+    <h2>Observability</h2>
+    <p>
+      Attitude about the primary vector is unobservable from a single vector. With two parallel
+      vectors the triad degenerates; the cross product vanishes. Real star trackers avoid this by
+      choosing well-separated stars, and real filters down-weight nearly parallel observations.
+    </p>
+
+    <h2>Simulation: TRIAD plus gyro</h2>
+    <p>
+      The example builds attitude from two noisy vector observations, compares it to truth, then
+      propagates with a biased gyro and corrects periodically with TRIAD.
+    </p>
+    <pre><code>uv run python learn/examples/09_attitude_triad.py</code></pre>
+    <figure>
+      <img src="assets/plots/attitude_triad.svg" alt="Attitude error from TRIAD and gyro propagation">
+      <figcaption>Attitude error from gyro propagation with periodic TRIAD corrections. Each fix resets the drift; between fixes the gyro bias dominates.</figcaption>
+    </figure>
+
+    <h2>Exercise 9 &mdash; point the rocket</h2>
+    <ol>
+      <li>Implement TRIAD and verify it recovers a known rotation exactly with noiseless vectors.</li>
+      <li>Add noise; how does the error depend on the angle between the two vectors?</li>
+      <li>Propagate with a biased gyro and add fixes every 5 s. How much drift remains?</li>
+      <li>Try 180&deg; and 0&deg; separation and explain the failure.</li>
+    </ol>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>How many vector observations determine attitude?</summary>
+        <p>Two non-parallel vectors; one leaves rotation about that vector unobservable.</p>
+      </details>
+      <details>
+        <summary>What does TRIAD weight?</summary>
+        <p>It trusts the primary vector fully and uses only the perpendicular component of the secondary.</p>
+      </details>
+      <details>
+        <summary>Why normalize the quaternion every step?</summary>
+        <p>Numerical integration drifts its norm; an unnormalized quaternion no longer represents a pure rotation.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

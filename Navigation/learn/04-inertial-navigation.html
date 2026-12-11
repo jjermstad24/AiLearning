@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>04 · Inertial Navigation — Navigation Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="04">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Sensors</div>
+      <h1>Inertial Navigation</h1>
+      <p class="lede">
+        Strapdown inertial navigation is just careful integration: turn angular rate into attitude,
+        rotate specific force into the navigation frame, add gravity, integrate twice. The devil is
+        entirely in the errors.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~3.5 hours</span>
+        <span class="chip">Mechanization</span>
+        <span class="chip">Drift</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Implement strapdown attitude and velocity mechanization.</li>
+      <li>Propagate position, velocity and attitude at a fixed sample rate.</li>
+      <li>Explain why inertial position error grows with time cubed.</li>
+      <li>Recognize Schuler oscillation and why it is not a cure for bias.</li>
+    </ol>
+
+    <h2>Mechanization</h2>
+    <p>At each sample with body angular rate \(\boldsymbol\omega^b\) and specific force
+      \(\mathbf f^b\), the discrete update is:</p>
+    <pre><code># attitude: rotate by the incremental body rotation
+dq = quat_from_rotvec((omega - b_g) * dt)
+q  = normalize(q * dq)
+
+# specific force in navigation frame
+f_n = quat_to_dcm(q) @ (f_b - b_a)
+
+# velocity and position
+v = v + (f_n + g_n) * dt
+p = p + v * dt</code></pre>
+    <p>
+      More accurate integrators use coning and sculling corrections, but this first-order form is
+      enough to see all the important behavior. Note the order: attitude first, then rotate the
+      specific force with the updated attitude.
+    </p>
+
+    <h2>Error growth</h2>
+    <p>
+      A constant accelerometer bias \(b_a\) produces an acceleration error that integrates twice:
+    </p>
+    \[
+      \delta v(t) = b_a t,
+      \qquad
+      \delta p(t) = \tfrac{1}{2} b_a t^2,
+    \]
+    <p>
+      but if the attitude is also wrong, the gravity vector leaks into the horizontal channels and the
+      error grows roughly as \(t^3\):
+    </p>
+    \[
+      \delta p(t) \sim \frac{1}{6}\,g\,\delta\theta_0\,t^3.
+    \]
+    <p>
+      A gyro bias \(b_g\) creates an attitude tilt \(\delta\theta = b_g t\), which then does exactly
+      that. This is why a navigation-grade IMU is expensive and why every real system fuses aiding
+      sensors.
+    </p>
+    <div class="callout warn">
+      <span class="callout-title">Small biases, big drift</span>
+      <p>
+        A gyro bias of \(0.01^\circ/\text{s}\) tilts the platform by \(0.6^\circ\) in a minute.
+        Through gravity that is about \(0.1\,\text{m/s}^2\) of spurious horizontal acceleration, or
+        roughly 180 m of position error after one minute. Precision matters.
+      </p>
+    </div>
+
+    <h2>Schuler oscillation</h2>
+    <p>
+      A correctly mechanized inertial system has a natural oscillation with the Schuler period
+      \(T_s = 2\pi\sqrt{R/g} \approx 84.4\) minutes. It bounds the response to some errors, which is
+      why an unaided INS does not diverge exponentially. It does not remove bias-driven drift; it
+      only shapes it.
+    </p>
+
+    <h2>Earth rotation and transport rate</h2>
+    <p>
+      For a long flight, subtract Earth rate and the transport rate before integrating attitude:
+    </p>
+    \[
+      \boldsymbol\omega_{nb}^b = \boldsymbol\omega_{ib}^b - C_n^b\left(\boldsymbol\omega_{ie}^n + \boldsymbol\omega_{en}^n\right).
+    \]
+    <p>
+      For a model rocket, the corrections are small over tens of seconds but easy to include and
+      instructive to watch accumulate over an hour-long simulation.
+    </p>
+
+    <h2>Simulation: dead reckoning drift</h2>
+    <p>
+      The example propagates a rocket trajectory with truth and with a biased IMU, then plots
+      position error for several bias levels. It also separates attitude-induced drift from
+      accelerometer drift.
+    </p>
+    <pre><code>uv run python learn/examples/04_inertial_navigation.py</code></pre>
+    <figure>
+      <img src="assets/plots/ins_drift.svg" alt="Inertial navigation position error growth">
+      <figcaption>Unaided inertial position error for several bias levels. The curve steepens as attitude error feeds gravity into the horizontal channels.</figcaption>
+    </figure>
+
+    <h2>Exercise 4 &mdash; watch it drift</h2>
+    <ol>
+      <li>Plot position error for accelerometer biases of 0.001, 0.01 and 0.1 m/s&sup2;.</li>
+      <li>Add a gyro bias and separate its contribution from the accelerometer bias.</li>
+      <li>Show the \(t^3\) slope on a log-log plot.</li>
+      <li>Add a perfect position measurement every 1 s and see how much drift is removed.</li>
+    </ol>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>Why does inertial error grow faster than linearly?</summary>
+        <p>Bias integrates into velocity, velocity into position, and attitude tilt feeds gravity into the horizontal channels, producing cubic growth.</p>
+      </details>
+      <details>
+        <summary>What is the Schuler period?</summary>
+        <p>The natural 84.4-minute oscillation of a correctly mechanized inertial navigation system.</p>
+      </details>
+      <details>
+        <summary>What is the first thing to check when an INS drifts too fast?</summary>
+        <p>Accelerometer and gyro biases, then attitude alignment and frame conventions, before blaming the integration scheme.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

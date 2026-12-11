@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>11 · Next Steps — Navigation Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="11">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Capstone</div>
+      <h1>Next Steps</h1>
+      <p class="lede">
+        You can build a consistent navigation filter. Here is where to go next: better filters,
+        harder sensors, real hardware and the references worth keeping.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~1 hour</span>
+        <span class="chip">Reading list</span>
+        <span class="chip">What next</span>
+      </div>
+    </div>
+
+    <h2>Beyond the EKF</h2>
+    <ul>
+      <li><strong>UKF:</strong> propagate sigma points through the nonlinear model instead of
+        linearizing; better for strong nonlinearities and large initial uncertainty.</li>
+      <li><strong>Particle filters:</strong> represent non-Gaussian beliefs; useful for multipath,
+        ambiguity resolution and fault modes.</li>
+      <li><strong>Factor graphs and smoothing:</strong> use the whole history instead of only the
+        current state; the basis of modern GNSS/INS and SLAM pipelines.</li>
+      <li><strong>Invariant EKF:</strong> formulate the filter on a Lie group for better consistency
+        and less linearization error.</li>
+    </ul>
+
+    <h2>Harder sensors</h2>
+    <ul>
+      <li>Vision and optical flow for terrain-relative navigation.</li>
+      <li>Lidar and radar altimeters for landing.</li>
+      <li>Magnetometer arrays and GNSS attitude (moving baselines).</li>
+      <li>Cold-atom and other precision inertial sensors.</li>
+    </ul>
+
+    <h2>Integrity at system level</h2>
+    <ul>
+      <li>Advanced RAIM and solution separation for aviation-grade integrity.</li>
+      <li>Fault detection and exclusion across redundant sensor sets.</li>
+      <li>Protection levels: computing a bound on the true error in real time.</li>
+      <li>Cyber and spoofing detection for GNSS.</li>
+    </ul>
+
+    <h2>Hardware in the loop</h2>
+    <ul>
+      <li>Log a real IMU and replay it through your mechanization.</li>
+      <li>Compare Allan deviation from your own sensor to its datasheet.</li>
+      <li>Run the filter on a microcontroller and measure CPU and timing.</li>
+      <li>Test time synchronization between IMU and GNSS; it matters more than you think.</li>
+    </ul>
+
+    <h2>Reading list</h2>
+    <ul>
+      <li>Groves, <em>Principles of GNSS, Inertial, and Multisensor Integrated Navigation Systems</em>
+        &mdash; the best single reference for this lab.</li>
+      <li>Titterton &amp; Weston, <em>Strapdown Inertial Navigation Technology</em> &mdash; mechanization
+        and error analysis.</li>
+      <li>Maybeck, <em>Stochastic Models, Estimation, and Control</em> &mdash; the classic estimation
+        text.</li>
+      <li>Bar-Shalom, Li &amp; Kirubarajan, <em>Estimation with Applications to Tracking and
+        Navigation</em> &mdash; tracking and data association.</li>
+      <li>Solà, <em>Quaternion kinematics for the error-state Kalman filter</em> &mdash; free, precise
+        and directly useful.</li>
+    </ul>
+
+    <div class="callout tip">
+      <span class="callout-title">Keep the loop short</span>
+      <p>
+        Change one thing, predict the result, run it, then explain the difference. Keep a lab log with
+        plots and the parameter that changed; navigation debugging is mostly remembering what you
+        already tried.
+      </p>
+    </div>
+
+    <div class="callout check">
+      <span class="callout-title">You are done when...</span>
+      <p>...you can defend your navigation design: the state, the models, the noise, the integrity
+      logic and the evidence that the reported uncertainty is honest.</p>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

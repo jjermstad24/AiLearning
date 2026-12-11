@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>02 · Signals &amp; Systems — Controls Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="02">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Foundations</div>
+      <h1>Signals &amp; Systems</h1>
+      <p class="lede">
+        How a system responds to a step is the fastest way to understand it. This module builds
+        intuition for first- and second-order behavior, then introduces the frequency-domain view
+        we will use to judge robustness.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~2.5 hours</span>
+        <span class="chip">LTI</span>
+        <span class="chip">step response</span>
+        <span class="chip">damping</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Explain linearity and time invariance and why they matter.</li>
+      <li>Relate a transfer function to its impulse and step responses.</li>
+      <li>Read \(\omega_n\), \(\zeta\), rise time, overshoot and settling time off a response.</li>
+      <li>Describe a system by its frequency response and recognize gain/phase behavior.</li>
+    </ol>
+
+    <h2>1. Linear time-invariant systems</h2>
+    <p>
+      A system is <strong>linear</strong> if scaling the input scales the output and adding inputs
+      adds outputs. It is <strong>time-invariant</strong> if a delayed input produces the same
+      output, delayed. Together, LTI systems are completely described by their response to an
+      impulse, \(g(t)\):
+    </p>
+    \[ y(t) = (g * u)(t) = \int_0^t g(\tau)\,u(t-\tau)\,d\tau. \]
+    <p>
+      In the <code>s</code>-domain this convolution becomes multiplication:
+      \(Y(s)=G(s)U(s)\). That is the whole reason we like transfer functions.
+    </p>
+    <p>The two test inputs you will use constantly:</p>
+    <ul>
+      <li><strong>Impulse:</strong> reveals the system's natural modes.</li>
+      <li><strong>Step:</strong> reveals steady-state gain, speed, overshoot and settling.</li>
+    </ul>
+
+    <h2>2. First-order behavior</h2>
+    <p>For \(G(s) = \dfrac{K}{\tau s + 1}\), the step response is \(y(t)=K(1-e^{-t/\tau})\).</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Feature</th><th>Rule of thumb</th></tr></thead>
+        <tbody>
+          <tr><td>Time constant \(\tau\)</td><td>Time to reach 63.2% of final value</td></tr>
+          <tr><td>Rise time (10%&ndash;90%)</td><td>\(\approx 2.2\tau\)</td></tr>
+          <tr><td>Settling time (2%)</td><td>\(\approx 4\tau\)</td></tr>
+          <tr><td>Steady-state gain</td><td>\(K\)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      First-order systems cannot overshoot a step. If you see overshoot, there is at least a
+      second-order effect, a delay, or a controller with integral/derivative action involved.
+    </p>
+
+    <h2>3. Second-order behavior</h2>
+    <p>The canonical second-order transfer function is</p>
+    \[ G(s) = \frac{\omega_n^2}{s^2 + 2\zeta\omega_n s + \omega_n^2}. \]
+    <p>
+      Here \(\omega_n\) is the natural frequency and \(\zeta\) is the damping ratio. The poles are
+    </p>
+    \[ s_{1,2} = -\zeta\omega_n \pm j\omega_n\sqrt{1-\zeta^2}. \]
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Damping</th><th>Poles</th><th>Step response</th></tr></thead>
+        <tbody>
+          <tr><td>\(\zeta = 0\)</td><td>\(\pm j\omega_n\)</td><td>Undamped oscillation</td></tr>
+          <tr><td>\(0 &lt; \zeta &lt; 1\)</td><td>Complex, left half-plane</td><td>Overshoot, decaying ringing</td></tr>
+          <tr><td>\(\zeta = 1\)</td><td>Double real pole</td><td>Fastest response with no overshoot</td></tr>
+          <tr><td>\(\zeta &gt; 1\)</td><td>Two real poles</td><td>Sluggish, no overshoot</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Two useful formulas for underdamped systems:</p>
+    \[ M_p = \exp\!\left(\frac{-\pi\zeta}{\sqrt{1-\zeta^2}}\right), \qquad t_s \approx \frac{4}{\zeta\omega_n}. \]
+
+    <figure>
+      <img src="assets/plots/second_order_damping.svg" alt="Second-order step responses for several damping ratios">
+      <figcaption>
+        \(G(s)=\omega_n^2/(s^2+2\zeta\omega_n s+\omega_n^2)\) with \(\omega_n=1\) rad/s.
+        Lower \(\zeta\) gives more overshoot and longer ringing; \(\zeta\approx0.7\) is the usual
+        "nice" compromise.
+      </figcaption>
+    </figure>
+
+    <div class="callout tip">
+      <span class="callout-title">Design intuition</span>
+      <p>
+        \(\omega_n\) mostly sets <strong>speed</strong>; \(\zeta\) mostly sets <strong>overshoot
+        and ringing</strong>. When you tune a controller, you are usually trading those two against
+        control effort.
+      </p>
+    </div>
+
+    <h2>4. A first look at frequency response</h2>
+    <p>
+      Instead of asking how the system responds to a step, ask how it responds to a sinusoid at
+      frequency \(\omega\). For an LTI system the steady-state output is also a sinusoid:
+    </p>
+    \[ u(t)=\sin(\omega t) \;\longrightarrow\; y(t)=|G(j\omega)|\sin\!\big(\omega t + \angle G(j\omega)\big). \]
+    <p>
+      Plotting \(20\log_{10}|G(j\omega)|\) and \(\angle G(j\omega)\) versus \(\omega\) gives a
+      <strong>Bode plot</strong>. This is how we will read bandwidth, gain margin and phase margin
+      later.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Feature</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td>Low-frequency magnitude</td><td>DC gain and steady-state tracking</td></tr>
+          <tr><td>High-frequency roll-off</td><td>How quickly the system rejects noise</td></tr>
+          <tr><td>Resonant peak</td><td>Low damping / ringing</td></tr>
+          <tr><td>Phase lag</td><td>Delay and stability margin lost</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <pre><code>import control as ct
+import numpy as np
+
+G = ct.tf([1], [1, 0.4, 1])   # zeta = 0.2, wn = 1
+ct.bode_plot(G, omega=np.logspace(-1, 1, 400))</code></pre>
+
+    <h2>Exercise 2 &mdash; meet a spec by hand</h2>
+    <p>
+      You want a second-order step response with about <strong>10% overshoot</strong> and a
+      <strong>2% settling time near 2 seconds</strong>.
+    </p>
+    <ol>
+      <li>Use \(M_p=\exp(-\pi\zeta/\sqrt{1-\zeta^2})\) to solve for \(\zeta\).</li>
+      <li>Use \(t_s \approx 4/(\zeta\omega_n)\) to solve for \(\omega_n\).</li>
+      <li>Write the transfer function and verify with <code>control</code>.</li>
+    </ol>
+    <details>
+      <summary>Show answer</summary>
+      <p>For \(M_p=0.10\), \(\zeta \approx 0.59\). Then \(\omega_n \approx 4/(0.59\cdot2) \approx 3.4\) rad/s.</p>
+      <p>So \(G(s)=\dfrac{11.5}{s^2+4.0s+11.5}\) approximately. Verify with <code>ct.step_response</code> and check the peak and settling band.</p>
+    </details>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>Which changes speed more: \(\zeta\) or \(\omega_n\)?</summary>
+        <p>\(\omega_n\) sets the overall timescale; \(\zeta\) changes overshoot and settling more strongly. For fixed \(\omega_n\), higher \(\zeta\) reduces overshoot.</p>
+      </details>
+      <details>
+        <summary>Can a first-order system overshoot a step?</summary>
+        <p>No. Overshoot requires complex poles or additional dynamics such as delays or controller zeros.</p>
+      </details>
+      <details>
+        <summary>Why does convolution become multiplication?</summary>
+        <p>The Laplace transform maps convolution in time to multiplication in \(s\), so \(Y(s)=G(s)U(s)\).</p>
+      </details>
+    </div>
+
+    <p><strong>Next:</strong> put feedback to work in <a href="03-pid-fundamentals.html">03 &middot; PID Fundamentals</a>.</p>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

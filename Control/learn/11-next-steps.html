@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>11 · Next Steps — Controls Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="11">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Capstone</div>
+      <h1>Next Steps</h1>
+      <p class="lede">
+        You have the core loop: model, control, estimate. What comes next depends on whether you want
+        to go deeper in theory, into hardware, or into flight software. Here is a map.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~1 hour</span>
+        <span class="chip">hardware</span>
+        <span class="chip">advanced control</span>
+        <span class="chip">reading list</span>
+      </div>
+    </div>
+
+    <h2>Consolidate first</h2>
+    <p>Before adding topics, make the capstone honest:</p>
+    <ul>
+      <li>Re-run the Monte Carlo after a week. Does it still match your notes?</li>
+      <li>Break the model on purpose (double the inertia, add delay) and watch the margins move.</li>
+      <li>Write a one-page summary of the design as if handing it to another engineer.</li>
+      <li>Put the numbers in a table: gains, noise covariances, settling, overshoot, peak torque, peak momentum.</li>
+    </ul>
+
+    <h2>Track 1 &mdash; Hardware and HIL</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Step</th><th>What to build</th><th>What it teaches</th></tr></thead>
+        <tbody>
+          <tr><td>Air-bearing testbed</td><td>Floating platform with a reaction wheel or fan</td><td>Real friction, sensor bias, actuator limits</td></tr>
+          <tr><td>HIL loop</td><td>Flight code on a microcontroller talking to a simulated plant</td><td>Sample timing, fixed-point/float issues, telemetry</td></tr>
+          <tr><td>Sensor kit</td><td>IMU, magnetometer, sun sensor, real star tracker if budget allows</td><td>Calibration, noise characterization, fault handling</td></tr>
+          <tr><td>Fault injection</td><td>Drop sensor packets, saturate wheels, inject bias</td><td>Robustness and graceful degradation</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout warn">
+      <span class="callout-title">Safety</span>
+      <p>
+        Reaction wheels store real momentum and spin fast. Use guards, current limits, and an
+        independent kill switch. For anything that flies, follow the relevant range and regulatory
+        safety processes.
+      </p>
+    </div>
+
+    <h2>Track 2 &mdash; Flight software</h2>
+    <ul>
+      <li><strong>Language:</strong> C++ or Rust for deterministic timing; Python for analysis and test harnesses.</li>
+      <li><strong>Architecture:</strong> periodic tasks for sensors, estimator, controller, telemetry; explicit budgets for each.</li>
+      <li><strong>Numerics:</strong> fixed-step integration, double vs float, quaternion normalization, unit tests for every block.</li>
+      <li><strong>Verification:</strong> software-in-the-loop, processor-in-the-loop, then hardware-in-the-loop.</li>
+      <li><strong>Standards:</strong> read NASA or ECSS software and ADCS guidance for the vocabulary and process.</li>
+    </ul>
+
+    <h2>Track 3 &mdash; Advanced control</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Topic</th><th>Why it matters</th><th>Prerequisite</th></tr></thead>
+        <tbody>
+          <tr><td>Model predictive control (MPC)</td><td>Handles constraints explicitly</td><td>State space, optimization basics</td></tr>
+          <tr><td>Robust control (\(H_\infty\), \(\mu\))</td><td>Guarantees under model uncertainty</td><td>Frequency response, linear algebra</td></tr>
+          <tr><td>Adaptive control</td><td>Parameters change or are unknown</td><td>Lyapunov stability</td></tr>
+          <tr><td>Sliding mode</td><td>Strong disturbance rejection</td><td>Nonlinear systems</td></tr>
+          <tr><td>Geometric control on \(SO(3)\)</td><td>Globally valid attitude control without Euler singularities</td><td>Lie groups, quaternions</td></tr>
+          <tr><td>Nonlinear observers / SDRE</td><td>Estimation and control beyond linearization</td><td>Nonlinear dynamics</td></tr>
+          <tr><td>Orbital mechanics</td><td>Formation flying, rendezvous, guidance</td><td>Two-body dynamics, perturbations</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Track 4 &mdash; Estimation and navigation</h2>
+    <ul>
+      <li><strong>Error-state EKF</strong> in depth: attitude, bias, scale factors, covariance injection.</li>
+      <li><strong>UKF and particle filters</strong> for strong nonlinearity or non-Gaussian noise.</li>
+      <li><strong>Sensor fusion</strong>: IMU + star tracker + GPS, time alignment and latency.</li>
+      <li><strong>Consistency and integrity</strong>: NIS, innovation whiteness, fault detection and exclusion.</li>
+      <li><strong>Batch estimation</strong>: least squares and factor graphs for offline trajectory reconstruction.</li>
+    </ul>
+
+    <h2>Track 5 &mdash; The model-rocket sequel</h2>
+    <p>
+      The original README idea still works beautifully as a second project. Most of the structure
+      transfers directly:
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Rocket piece</th><th>What you already know</th><th>What is new</th></tr></thead>
+        <tbody>
+          <tr><td>6-DOF rigid body</td><td>Euler equations, state space</td><td>Translational dynamics, thrust, mass change</td></tr>
+          <tr><td>Fins and TVC</td><td>Torque control, saturation</td><td>Aerodynamic stability, actuator dynamics</td></tr>
+          <tr><td>Attitude loop</td><td>PID, LQR, observers</td><td>High dynamic pressure, flexible modes</td></tr>
+          <tr><td>Navigation</td><td>Kalman filtering</td><td>IMU + barometer + GPS, launch transients</td></tr>
+          <tr><td>Flight events</td><td>State machines</td><td>Staging, recovery, abort logic</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Reading list</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Book</th><th>Use it for</th></tr></thead>
+        <tbody>
+          <tr><td>Åström &amp; Murray, <em>Feedback Systems</em></td><td>Best free first-principles controls text; PID and frequency response done right</td></tr>
+          <tr><td>Ogata, <em>Modern Control Engineering</em></td><td>Classical root locus, Bode, state space, plenty of worked problems</td></tr>
+          <tr><td>Markley &amp; Crassidis, <em>Fundamentals of Spacecraft Attitude Determination and Control</em></td><td>The satellite ADCS bible: representations, sensors, actuators, estimation</td></tr>
+          <tr><td>Crassidis &amp; Junkins, <em>Optimal Estimation of Dynamic Systems</em></td><td>Kalman filtering, nonlinear estimation, consistency</td></tr>
+          <tr><td>Maybeck, <em>Stochastic Models, Estimation, and Control</em></td><td>Deep probabilistic foundations</td></tr>
+          <tr><td>Stevens &amp; Lewis, <em>Aircraft Control and Simulation</em></td><td>6-DOF flight dynamics and control</td></tr>
+          <tr><td>Zipfel, <em>Modeling and Simulation of Aerospace Vehicle Dynamics</em></td><td>Rigorous EOM and simulation architecture</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      Software worth knowing: the <code>python-control</code> docs, Basilisk (astrodynamics
+      simulation), GMAT (mission analysis), Orekit (flight dynamics), and SciPy for integration and
+      optimization. For flight code, a small Rust or C++ project with unit tests will teach you more
+      than another simulation.
+    </p>
+
+    <h2>Keep a learning log</h2>
+    <div class="card">
+      <p>Use a simple table in a notebook or markdown file. Five minutes per session is enough:</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Field</th><th>Prompt</th></tr></thead>
+          <tbody>
+            <tr><td>Date / topic</td><td>What did I work on?</td></tr>
+            <tr><td>Built</td><td>What code or derivation did I actually finish?</td></tr>
+            <tr><td>Surprise</td><td>What behaved differently than I predicted? Why?</td></tr>
+            <tr><td>Fuzzy</td><td>What still feels shaky? Turn it into the next exercise.</td></tr>
+            <tr><td>Next</td><td>One concrete next action.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p style="margin-bottom:0">This is the highest-return habit in the whole course.</p>
+    </div>
+
+    <h2>Final checklist</h2>
+    <ul>
+      <li>I can derive a plant's EOM and linearize it without a template.</li>
+      <li>I can tune a PID and explain each term's effect and failure mode.</li>
+      <li>I can read poles, root locus, Bode, and margins and predict stability.</li>
+      <li>I can design pole-placement and LQR controllers and explain the trade.</li>
+      <li>I can implement an observer and a Kalman filter and check consistency.</li>
+      <li>I have a working 3-axis ADCS simulation with noise, saturation and Monte Carlo results.</li>
+      <li>I know which topic I want to go deeper on next, and why.</li>
+    </ul>
+
+    <div class="callout tip">
+      <span class="callout-title">A closing thought</span>
+      <p>
+        Controls is learned in loops, not lines. Model, simulate, break it, fix it, and write down
+        what changed. The capstone is not the end of the course; it is the first artifact you can
+        show someone and defend.
+      </p>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

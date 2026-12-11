@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>09 · State Estimation &amp; Kalman — Controls Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="09">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Estimation</div>
+      <h1>State Estimation &amp; Kalman</h1>
+      <p class="lede">
+        Sensors lie, and they never measure everything. State estimation is how we combine a model
+        we trust with measurements we half-trust. This is the navigation half of the course.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~3.5 hours</span>
+        <span class="chip">observer</span>
+        <span class="chip">Kalman filter</span>
+        <span class="chip">attitude</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Explain why an observer is needed and how the Luenberger observer works.</li>
+      <li>Implement the discrete Kalman filter predict/update cycle.</li>
+      <li>Tune \(Q\) and \(R\) by reasoning about trust in the model versus the sensors.</li>
+      <li>Describe an error-state EKF architecture for satellite attitude and gyro bias.</li>
+    </ol>
+
+    <h2>1. Why estimate?</h2>
+    <p>A controller like \(u=-Kx\) assumes every state is known. Reality:</p>
+    <ul>
+      <li>A rate gyro measures angular rate, not attitude, and its bias drifts.</li>
+      <li>A star tracker gives an accurate attitude but at a low rate and with occasional dropouts.</li>
+      <li>A sun sensor is robust but coarse.</li>
+      <li>Actuator and environment models have errors.</li>
+    </ul>
+    <p>
+      Estimation is the art of propagating a model and correcting it with measurements. The
+      Kalman filter is the optimal linear estimator when the noise is Gaussian and the model is
+      linear.
+    </p>
+
+    <h2>2. Luenberger observer (deterministic)</h2>
+    <p>Given \(\dot{x}=Ax+Bu\) and \(y=Cx\), copy the model and correct with the output error:</p>
+    \[ \dot{\hat{x}} = A\hat{x} + Bu + L(y - C\hat{x}). \]
+    <p>The estimation error \(e=x-\hat{x}\) satisfies</p>
+    \[ \dot{e} = (A-LC)e. \]
+    <p>Choose \(L\) so the eigenvalues of \(A-LC\) are stable and fast. This is exactly the observer from module 08; it is the conceptual parent of the Kalman filter.</p>
+
+    <h2>3. The discrete Kalman filter</h2>
+    <p>Assume a linear discrete-time model with Gaussian noise:</p>
+    \[ x_{k+1} = A x_k + B u_k + w_k, \qquad w_k \sim \mathcal{N}(0,Q), \]
+    \[ y_k = C x_k + v_k, \qquad v_k \sim \mathcal{N}(0,R). \]
+    <p>Here \(Q\) is the process noise covariance (how much you distrust the model) and \(R\) is the measurement noise covariance (how much you distrust the sensors).</p>
+
+    <h3>Predict</h3>
+    \[ \hat{x}_k^- = A\hat{x}_{k-1} + Bu_{k-1}, \]
+    \[ P_k^- = A P_{k-1} A^T + Q. \]
+    <p>\(P\) is the state covariance: your uncertainty. The model moves the estimate forward and grows the uncertainty by \(Q\).</p>
+
+    <h3>Update</h3>
+    \[ S_k = C P_k^- C^T + R, \]
+    \[ K_k = P_k^- C^T S_k^{-1}, \]
+    \[ \hat{x}_k = \hat{x}_k^- + K_k\left(y_k - C\hat{x}_k^-\right), \]
+    \[ P_k = (I - K_k C)P_k^-. \]
+    <p>
+      The term \(y_k-C\hat{x}_k^-\) is the <strong>innovation</strong>: what the sensor saw that the
+      model did not predict. \(K_k\) decides how much to believe it. If \(R\) is large, \(K\) is
+      small and the estimate stays close to the model; if \(Q\) is large, \(P^-\) is large, \(K\)
+      grows, and the filter follows the measurements.
+    </p>
+
+    <figure>
+      <img src="assets/plots/satellite_kalman.svg" alt="Kalman filter estimate of angle and rate with uncertainty bands">
+      <figcaption>
+        A 1-axis attitude example: gyro and angle measurements with noise, fused by a Kalman
+        filter. The shaded band is \(\pm2\sigma\) from the covariance \(P\). A well-tuned filter is
+        <em>consistent</em>: the true state falls inside the band about 95% of the time.
+      </figcaption>
+    </figure>
+
+    <h2>4. A minimal implementation</h2>
+    <pre><code>import numpy as np
+
+def kalman_step(x, P, A, B, C, Q, R, u, y):
+    # predict
+    x_pred = A @ x + B @ u
+    P_pred = A @ P @ A.T + Q
+
+    # update
+    S = C @ P_pred @ C.T + R
+    K = P_pred @ C.T @ np.linalg.inv(S)
+    x_new = x_pred + K @ (y - C @ x_pred)
+    P_new = (np.eye(len(x)) - K @ C) @ P_pred
+    return x_new, P_new, K
+
+# For a time-invariant system, the steady-state gain can be found directly:
+# L, P_ss, eig = ct.dlqe(A, G, C, Q, R)   (G maps process noise into the state)</code></pre>
+    <div class="callout">
+      <span class="callout-title">Using <code>control</code> for estimation</span>
+      <p>
+        <code>ct.dlqe(A, G, C, Q, R)</code> returns the steady-state Kalman gain, and
+        <code>ct.create_estimator_iosystem</code> wraps an estimator as an I/O system you can
+        simulate. For time-varying covariance or nonlinear dynamics, write the predict/update loop
+        yourself as above.
+      </p>
+    </div>
+
+    <h2>5. Tuning \(Q\) and \(R\)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Change</th><th>Filter behavior</th><th>When it is right</th></tr></thead>
+        <tbody>
+          <tr><td>Increase \(Q\)</td><td>Trusts measurements more; faster, noisier</td><td>Model is wrong or dynamics change</td></tr>
+          <tr><td>Decrease \(Q\)</td><td>Trusts model more; smoother, slower</td><td>Model is accurate and sensors are noisy</td></tr>
+          <tr><td>Increase \(R\)</td><td>Trusts sensors less; smoother, laggier</td><td>Sensor is noisy or unreliable</td></tr>
+          <tr><td>Decrease \(R\)</td><td>Trusts sensors more; jittery</td><td>Sensor is accurate</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      Do not tune \(Q\) and \(R\) only by how the plot looks. Check the <strong>innovation</strong>:
+      it should be zero-mean and roughly white if the filter is consistent. A biased innovation
+      means the model is missing something; a too-small or too-large innovation covariance means the
+      noise assumptions are off.
+    </p>
+
+    <h2>6. Nonlinear attitude estimation (EKF)</h2>
+    <p>
+      Attitude is not a vector in \(\mathbb{R}^3\) globally, so real spacecraft use quaternions or
+      error-state formulations. The <strong>error-state EKF</strong> estimates a small attitude
+      correction \(\delta\theta\) and a gyro bias \(b\), then applies the correction to a nominal
+      quaternion.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Representation</th><th>Size</th><th>Tradeoff</th></tr></thead>
+        <tbody>
+          <tr><td>Euler angles</td><td>3</td><td>Intuitive, but singular (gimbal lock)</td></tr>
+          <tr><td>Rotation matrix / DCM</td><td>9 (3 DOF)</td><td>No singularity, must stay orthogonal</td></tr>
+          <tr><td>Quaternion</td><td>4 (unit norm)</td><td>No singularity, sign ambiguity; the standard choice</td></tr>
+          <tr><td>MRP</td><td>3</td><td>Nonsingular with a switching rule, good for large errors</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Quaternion kinematics use the angular rate \(\omega\):</p>
+    \[ \dot{q} = \tfrac{1}{2}\,q \otimes \begin{bmatrix}0\\ \omega\end{bmatrix}. \]
+    <p>
+      The gyro measures \(\omega_m = \omega + b + n_g\). The filter estimates \(b\) as part of the
+      state; without it, integrating the gyro accumulates drift. A star tracker provides an absolute
+      attitude update, which is what keeps the estimate from wandering.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Sensor</th><th>Measures</th><th>Strength</th><th>Weakness</th></tr></thead>
+        <tbody>
+          <tr><td>Rate gyro</td><td>Body rate</td><td>High rate, smooth</td><td>Bias drift</td></tr>
+          <tr><td>Star tracker</td><td>Absolute attitude</td><td>Very accurate</td><td>Low rate, dropouts, sun exclusion</td></tr>
+          <tr><td>Sun sensor</td><td>Sun direction</td><td>Robust, cheap</td><td>Partial attitude only</td></tr>
+          <tr><td>Magnetometer</td><td>Magnetic field direction</td><td>Absolute, always available</td><td>Disturbed by onboard currents</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout tip">
+      <span class="callout-title">Bearing-only target tracking (capstone preview)</span>
+      <p>
+        The capstone tracks a <strong>non-cooperative object</strong>. A camera gives a unit bearing
+        vector to the target, not range, and the target has no beacon or ephemeris. For
+        <em>pointing</em> that is enough: the tracker drives the boresight toward the measured
+        bearing. Estimating range and range rate is a much harder relative-navigation problem and is
+        intentionally out of scope unless you choose it as a stretch goal.
+      </p>
+    </div>
+
+    <h2>Exercise 9 &mdash; tune, then test consistency</h2>
+    <ol>
+      <li>Run <code>learn/examples/07_kalman_attitude.py</code> and plot the estimate with \(\pm2\sigma\) bands.</li>
+      <li>Make \(R\) ten times larger. Does the estimate get smoother or noisier? Why?</li>
+      <li>Make \(Q\) ten times larger. What happens to the uncertainty band?</li>
+      <li>Add a constant gyro bias. Show that the estimate drifts unless you estimate the bias as a state.</li>
+      <li>Compare your recursive filter's steady-state gain with <code>ct.dlqe</code> for the same \(A, C, Q, R\).</li>
+    </ol>
+    <details>
+      <summary>What "consistent" means</summary>
+      <p>
+        A filter is consistent if its claimed uncertainty matches reality: the normalized innovation
+        squared (NIS) stays inside its expected chi-square bounds, and the true state falls inside the
+        \(\pm2\sigma\) band about 95% of the time. An overconfident filter has a band that is too
+        narrow.
+      </p>
+    </details>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>What are the two Kalman filter steps?</summary>
+        <p>Predict (propagate the state and covariance with the model) and update (correct with the measurement using the Kalman gain).</p>
+      </details>
+      <details>
+        <summary>What does the Kalman gain balance?</summary>
+        <p>Trust in the model versus trust in the measurement, through \(P^-\) and \(R\).</p>
+      </details>
+      <details>
+        <summary>Why do spacecraft estimate gyro bias?</summary>
+        <p>Integrating a biased rate produces unbounded attitude drift. Estimating the bias lets the filter remove it using absolute attitude measurements.</p>
+      </details>
+      <details>
+        <summary>Why not use Euler angles in the filter?</summary>
+        <p>They have singularities (gimbal lock) and nonlinear kinematics. Quaternions or error-state formulations avoid both.</p>
+      </details>
+    </div>
+
+    <p><strong>Next:</strong> put the model, controller and estimator together in <a href="10-satellite-capstone.html">10 &middot; Satellite ADCS Capstone</a>.</p>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

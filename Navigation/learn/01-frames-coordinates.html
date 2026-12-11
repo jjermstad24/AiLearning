@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>01 · Frames &amp; Coordinates — Navigation Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="01">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Foundations</div>
+      <h1>Frames &amp; Coordinates</h1>
+      <p class="lede">
+        Most navigation bugs are frame bugs. This module nails down the frames, the rotation
+        conventions and the geodetic conversions before we touch a single sensor.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~2.5 hours</span>
+        <span class="chip">Rotations</span>
+        <span class="chip">Geodesy</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Name the inertial, ECEF, NED and body frames and what each is fixed to.</li>
+      <li>Convert between rotation matrix, Euler angles and quaternion representations.</li>
+      <li>Convert latitude, longitude and altitude to ECEF and back.</li>
+      <li>Avoid the active/passive and body-to-nav/nav-to-body sign traps.</li>
+    </ol>
+
+    <h2>The frames</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Frame</th><th>Fixed to</th><th>Axes</th><th>Used for</th></tr></thead>
+        <tbody>
+          <tr><td>ECI (inertial)</td><td>Stars</td><td>Earth spin axis and vernal equinox</td><td>Orbital dynamics, gyro integration</td></tr>
+          <tr><td>ECEF</td><td>Earth, rotating</td><td>\(+z\) north pole, \(+x\) prime meridian</td><td>GNSS, global positions</td></tr>
+          <tr><td>NED</td><td>Local tangent plane</td><td>north, east, down</td><td>Local navigation, flight software</td></tr>
+          <tr><td>Body</td><td>The rocket</td><td>\(+x\) nose, \(+y\) right, \(+z\) down</td><td>IMU and seeker measurements</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Geodetic to ECEF</h2>
+    <p>
+      Latitude \(\phi\), longitude \(\lambda\) and height \(h\) map to ECEF through the ellipsoid
+      radii:
+    </p>
+    \[
+      N = \frac{a}{\sqrt{1 - e^2\sin^2\phi}},
+      \qquad
+      \begin{bmatrix} x\\y\\z \end{bmatrix}_{ECEF} =
+      \begin{bmatrix}
+        (N+h)\cos\phi\cos\lambda\\
+        (N+h)\cos\phi\sin\lambda\\
+        (N(1-e^2)+h)\sin\phi
+      \end{bmatrix}.
+    \]
+    <p>
+      For the WGS-84 ellipsoid, \(a = 6378137\) m and \(e^2 = 6.69437999014\times10^{-3}\). The
+      inverse is iterative because latitude and the ellipsoid radius depend on each other.
+    </p>
+    <div class="callout tip">
+      <span class="callout-title">Flat-earth is fine for a model rocket</span>
+      <p>
+        Over a few kilometers, you can treat the local NED frame as inertial and skip ECEF entirely.
+        We still teach the full conversion because GNSS reports in geodetic coordinates and you will
+        need the bridge.
+      </p>
+    </div>
+
+    <h2>Rotations</h2>
+    <p>
+      A direction cosine matrix (DCM) \(C_b^n\) maps a vector from the body frame to the navigation
+      frame: \(\mathbf v^n = C_b^n\,\mathbf v^b\). For a 3-2-1 Euler sequence (yaw \(\psi\), pitch
+      \(\theta\), roll \(\phi\)):
+    </p>
+    \[
+      C_b^n = R_z(\psi)\,R_y(\theta)\,R_x(\phi).
+    \]
+    <p>
+      The inverse is the transpose, and that is the first place sign errors appear:
+      \(C_n^b = (C_b^n)^T\). Decide once whether your DCM is body-to-nav or nav-to-body and write it
+      everywhere.
+    </p>
+
+    <h2>Quaternions</h2>
+    <p>
+      A unit quaternion \(q = [q_0, q_1, q_2, q_3]\) with scalar \(q_0\) avoids gimbal lock. The
+      body-to-nav attitude propagates as
+    </p>
+    \[
+      \dot q = \frac{1}{2}\,q \otimes \begin{bmatrix}0\\ \boldsymbol\omega_{nb}^b\end{bmatrix},
+    \]
+    <p>
+      where \(\otimes\) is the quaternion product and \(\boldsymbol\omega_{nb}^b\) is the body rate
+      relative to the navigation frame. The corresponding DCM is
+    </p>
+    \[
+      C_b^n =
+      \begin{bmatrix}
+        1-2(q_2^2+q_3^2) & 2(q_1q_2-q_0q_3) & 2(q_1q_3+q_0q_2)\\
+        2(q_1q_2+q_0q_3) & 1-2(q_1^2+q_3^2) & 2(q_2q_3-q_0q_1)\\
+        2(q_1q_3-q_0q_2) & 2(q_2q_3+q_0q_1) & 1-2(q_1^2+q_2^2)
+      \end{bmatrix}.
+    \]
+
+    <h2>Earth rate and transport rate</h2>
+    <p>
+      A gyro measures angular rate relative to inertial space, but navigation needs rate relative to
+      the local frame. Two corrections matter:
+    </p>
+    \[
+      \boldsymbol\omega_{nb}^b = \boldsymbol\omega_{ib}^b - C_n^b\left(\boldsymbol\omega_{ie}^n + \boldsymbol\omega_{en}^n\right),
+    \]
+    <p>
+      where \(\boldsymbol\omega_{ie}\) is Earth rate and \(\boldsymbol\omega_{en}\) is the transport
+      rate caused by moving over a curved Earth. For a model rocket these are tiny, but for a long
+      flight they are exactly the kind of error that accumulates.
+    </p>
+
+    <h2>Simulation: frames in motion</h2>
+    <p>
+      The example converts a launch site to ECEF, builds the local NED frame, rotates a body vector
+      into it, and round-trips through quaternion and Euler representations.
+    </p>
+    <pre><code>uv run python learn/examples/01_frames.py</code></pre>
+    <figure>
+      <img src="assets/plots/frames_ned.svg" alt="Local NED frame and body rotation">
+      <figcaption>The local NED frame at a launch site, with a body frame rotated by yaw, pitch and roll.</figcaption>
+    </figure>
+
+    <h2>Exercise 1 &mdash; no more frame bugs</h2>
+    <ol>
+      <li>Round-trip a geodetic coordinate through ECEF and back; report the error.</li>
+      <li>Build \(C_b^n\) from Euler angles and from the equivalent quaternion; compare.</li>
+      <li>Rotate a vector by 90&deg; yaw and check the sign by hand.</li>
+      <li>Show that \(C_n^b = (C_b^n)^T\) and explain why.</li>
+    </ol>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>What does \(C_b^n\) do?</summary>
+        <p>Maps a vector expressed in the body frame into the navigation frame.</p>
+      </details>
+      <details>
+        <summary>Why use quaternions instead of Euler angles?</summary>
+        <p>No gimbal lock and numerically stable propagation, at the cost of a normalization step.</p>
+      </details>
+      <details>
+        <summary>Why is NED not exactly inertial?</summary>
+        <p>It rotates with the Earth and translates over the curved surface, so Earth and transport rates enter the mechanization.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

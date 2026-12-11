@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>02 · Kinematics, Dynamics &amp; Error States — Navigation Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="02">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Foundations</div>
+      <h1>Kinematics, Dynamics &amp; Error States</h1>
+      <p class="lede">
+        A navigation filter is a model of how the state evolves and how errors evolve. This module
+        writes both: the full state equations, then the linearized error-state model that makes the
+        Kalman filter tractable.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~3 hours</span>
+        <span class="chip">State-space</span>
+        <span class="chip">Linearization</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Write the position, velocity and attitude propagation equations.</li>
+      <li>Assemble the 15-state navigation error vector.</li>
+      <li>Linearize the dynamics around the current estimate.</li>
+      <li>Explain why error-state filters are preferred over direct-state filters.</li>
+    </ol>
+
+    <h2>The navigation state</h2>
+    <p>
+      A minimal navigation state is position, velocity and attitude:
+    </p>
+    \[
+      \mathbf x = \begin{bmatrix}\mathbf p^n & \mathbf v^n & q_b^n\end{bmatrix}^T.
+    \]
+    <p>
+      In a real filter we add sensor biases because they are the dominant error sources:
+    </p>
+    \[
+      \mathbf x = \begin{bmatrix}\mathbf p & \mathbf v & q & \mathbf b_a & \mathbf b_g\end{bmatrix}^T,
+    \]
+    <p>
+      which is 3 + 3 + 4 + 3 + 3 = 16 parameters, or 15 error states if we keep the quaternion
+      normalized and use a 3-parameter attitude error.
+    </p>
+
+    <h2>Propagation</h2>
+    <p>In the local navigation frame, ignoring Earth rotation for a short flight:</p>
+    \[
+      \dot{\mathbf p}^n = \mathbf v^n,
+    \]
+    \[
+      \dot{\mathbf v}^n = C_b^n\,\mathbf f^b + \mathbf g^n,
+    \]
+    \[
+      \dot q_b^n = \tfrac{1}{2} q_b^n \otimes \begin{bmatrix}0\\ \boldsymbol\omega_{ib}^b - \mathbf b_g\end{bmatrix},
+    \]
+    <p>
+      where \(\mathbf f^b\) is specific force from the accelerometer (not acceleration), and
+      \(\mathbf g^n\) is gravity. The accelerometer bias \(\mathbf b_a\) enters as
+      \(\mathbf f^b_{\text{meas}} = \mathbf f^b + \mathbf b_a + \mathbf n_a\).
+    </p>
+    <div class="callout warn">
+      <span class="callout-title">Specific force versus acceleration</span>
+      <p>
+        A stationary accelerometer reads \(+1g\) upward, not zero. You add gravity in the navigation
+        equation to recover acceleration. Forgetting this is the classic "my rocket accelerates at
+        9.8 m/s&sup2; on the pad" bug.
+      </p>
+    </div>
+
+    <h2>Sensor error model</h2>
+    <p>
+      Each inertial sensor gets a bias, a random walk and white noise:
+    </p>
+    \[
+      \tilde{\mathbf f} = \mathbf f + \mathbf b_a + \mathbf n_a,
+      \qquad
+      \dot{\mathbf b}_a = \mathbf n_{ba},
+    \]
+    \[
+      \tilde{\boldsymbol\omega} = \boldsymbol\omega + \mathbf b_g + \mathbf n_g,
+      \qquad
+      \dot{\mathbf b}_g = \mathbf n_{bg}.
+    \]
+    <p>
+      The white-noise terms set the measurement covariance \(R\); the random-walk terms set the
+      process-noise covariance \(Q\).
+    </p>
+
+    <h2>The error state</h2>
+    <p>
+      Define the error as true minus estimated. The 15-state vector is
+    </p>
+    \[
+      \delta\mathbf x = \begin{bmatrix}
+        \delta\mathbf p & \delta\mathbf v & \delta\boldsymbol\theta &
+        \delta\mathbf b_a & \delta\mathbf b_g
+      \end{bmatrix}^T.
+    \]
+    <p>
+      Linearizing the propagation about the current estimate gives
+      \(\dot{\delta\mathbf x} = F\,\delta\mathbf x + G\,\mathbf w\), with the block structure
+    </p>
+    \[
+      F =
+      \begin{bmatrix}
+        0 & I & 0 & 0 & 0\\
+        0 & 0 & -[C_b^n\mathbf f^b]_\times & -C_b^n & 0\\
+        0 & 0 & -[\boldsymbol\omega_{nb}^b]_\times & 0 & -I\\
+        0 & 0 & 0 & 0 & 0\\
+        0 & 0 & 0 & 0 & 0
+      \end{bmatrix},
+    \]
+    <p>
+      where \([\cdot]_\times\) is the skew-symmetric cross-product matrix. The exact entries depend on
+      your frame conventions and whether you include Earth rate; the structure is what matters.
+    </p>
+
+    <h2>Why error-state?</h2>
+    <ul>
+      <li>The attitude error is small and lives in a vector space, so linearization is accurate.</li>
+      <li>The quaternion stays normalized; you correct it with a small rotation, then renormalize.</li>
+      <li>Biases and their uncertainties are explicit, so the filter can learn them.</li>
+      <li>The covariance stays well-conditioned because the error is near zero.</li>
+    </ul>
+
+    <h2>Simulation: propagate and perturb</h2>
+    <p>
+      The example propagates a truth trajectory, adds bias and noise, propagates a nominal estimate,
+      and plots the growing error. It also builds \(F\) numerically and compares it to the analytic
+      Jacobian.
+    </p>
+    <pre><code>uv run python learn/examples/02_error_states.py</code></pre>
+    <figure>
+      <img src="assets/plots/error_growth.svg" alt="Navigation error growth from inertial propagation">
+      <figcaption>Open-loop inertial error growth driven by accelerometer and gyro bias. The filter exists to bound this.</figcaption>
+    </figure>
+
+    <h2>Exercise 2 &mdash; linearize it yourself</h2>
+    <ol>
+      <li>Derive the velocity-error block that couples attitude error to acceleration.</li>
+      <li>Build \(F\) by finite differences and compare to the analytic matrix.</li>
+      <li>Remove gravity from the propagation and explain the resulting drift.</li>
+      <li>Add a constant accelerometer bias and predict the position error shape; verify.</li>
+    </ol>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>What is specific force?</summary>
+        <p>The non-gravitational acceleration measured by an accelerometer, equal to true acceleration minus gravity.</p>
+      </details>
+      <details>
+        <summary>Why is the attitude error 3-dimensional?</summary>
+        <p>Small rotations form a 3-parameter vector space even though the attitude itself needs four quaternion parameters.</p>
+      </details>
+      <details>
+        <summary>What sets the process-noise covariance \(Q\)?</summary>
+        <p>The random-walk strengths of the sensor biases and any unmodeled dynamics you choose to represent as noise.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

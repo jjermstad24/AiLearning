@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>00 · Setup &amp; Tooling — Controls Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="00">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Foundations</div>
+      <h1>Setup &amp; Tooling</h1>
+      <p class="lede">
+        Get the site, the Python environment and the <code>control</code> library talking to each
+        other. By the end you will have simulated a feedback loop and know where everything lives.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~1 hour</span>
+        <span class="chip">Python 3.12+</span>
+        <span class="chip">python-control</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Open the course site and navigate between modules.</li>
+      <li>Run a Python script inside the project environment using <code>uv</code>.</li>
+      <li>Recognize the core <code>control</code> objects and functions we will use all course.</li>
+      <li>Agree on units and notation before the math starts.</li>
+    </ol>
+
+    <h2>What you need</h2>
+    <div class="card">
+      <p>The repository already contains everything:</p>
+      <ul>
+        <li><code>control</code>, <code>numpy</code>, <code>scipy</code>, <code>sympy</code> and <code>matplotlib</code> in <code>pyproject.toml</code>.</li>
+        <li>A virtual environment in <code>.venv/</code> managed by <code>uv</code>.</li>
+        <li>This site in <code>learn/</code> and runnable scripts in <code>learn/examples/</code>.</li>
+      </ul>
+      <p style="margin-bottom:0">If <code>uv</code> is new to you: it is a fast Python package and environment manager. <code>uv run &lt;command&gt;</code> executes a command inside the project environment.</p>
+    </div>
+
+    <h2>Open the site</h2>
+    <p>Two options, both fine:</p>
+    <ol>
+      <li><strong>Just open it.</strong> Double-click <code>learn/index.html</code>. Everything except the online math renderer works from <code>file://</code>.</li>
+      <li><strong>Serve it locally</strong> (recommended if math or copy buttons behave oddly):</li>
+    </ol>
+    <pre><code>uv run python -m http.server 8000 --directory learn</code></pre>
+    <p>Then visit <code>http://localhost:8000</code>. Press <code>Ctrl+C</code> in the terminal to stop it.</p>
+
+    <div class="callout">
+      <span class="callout-title">Math rendering</span>
+      <p>
+        Equations are typeset with KaTeX from a CDN, so the first load needs internet. If you are
+        offline the raw LaTeX still appears inside <code>\( \dots \)</code>; the meaning is intact.
+      </p>
+    </div>
+
+    <h2>Verify the toolbox</h2>
+    <p>From the repository root, run the environment check:</p>
+    <pre><code>uv run python learn/examples/00_environment_check.py</code></pre>
+    <p>You should see version numbers and a small step-response summary. If that works, you are ready.</p>
+
+    <h2>A five-line tour of <code>control</code></h2>
+    <p>Almost every lesson is built from a handful of calls. Type these into a script or a notebook:</p>
+    <pre><code>import control as ct
+
+plant  = ct.tf([1], [1, 1])          # G(s) = 1 / (s + 1)
+closed = ct.feedback(plant, 1)        # unity negative feedback
+resp   = ct.step_response(closed)
+print(resp.time[:5], resp.outputs[:5])</code></pre>
+    <p>Here is the mental model behind each object:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Call</th><th>Meaning</th><th>You will use it for</th></tr></thead>
+        <tbody>
+          <tr><td><code>ct.tf(num, den)</code></td><td>Transfer function</td><td>Classical analysis, PID, Bode</td></tr>
+          <tr><td><code>ct.ss(A, B, C, D)</code></td><td>State-space model</td><td>EOM, LQR, observers</td></tr>
+          <tr><td><code>ct.feedback(G, H)</code></td><td>Closed loop</td><td>Every controller you design</td></tr>
+          <tr><td><code>ct.step_response(sys)</code></td><td>Time response</td><td>Validating performance</td></tr>
+          <tr><td><code>ct.bode_plot(sys)</code></td><td>Frequency response</td><td>Margins and robustness</td></tr>
+          <tr><td><code>ct.lqr(A, B, Q, R)</code></td><td>Optimal state feedback</td><td>Satellite controller</td></tr>
+          <tr><td><code>ct.place(A, B, poles)</code></td><td>Pole placement</td><td>Directly shaping dynamics</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Conventions we will keep</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Thing</th><th>Convention</th><th>Why</th></tr></thead>
+        <tbody>
+          <tr><td>Angles</td><td>radians</td><td>Keeps derivatives clean; convert only at the display layer</td></tr>
+          <tr><td>Units</td><td>SI (m, kg, s, N, rad)</td><td>No conversion bugs mid-derivation</td></tr>
+          <tr><td>Laplace variable</td><td><code>s</code></td><td>Standard transfer-function notation</td></tr>
+          <tr><td>Derivatives</td><td><code>xdot</code> or \(\dot{x}\)</td><td>State-space uses first-order ODEs</td></tr>
+          <tr><td>Feedback</td><td>negative unless stated</td><td><code>ct.feedback(G, 1)</code> is negative feedback</td></tr>
+          <tr><td>Time</td><td><code>t</code> in seconds</td><td>Sample time <code>dt</code> is also seconds</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Exercise 0 &mdash; predict, then run</h2>
+    <p>Open <code>learn/examples/01_first_order_step.py</code>. Before running it, answer on paper:</p>
+    <ol>
+      <li>For \(\tau = 1\) s, roughly when does the output reach 63% of its final value?</li>
+      <li>If you double \(\tau\), does the response get faster or slower?</li>
+      <li>What is the steady-state value for a unit step?</li>
+    </ol>
+    <p>Now run it, then change <code>TAUS</code> and see whether your predictions hold.</p>
+    <pre><code>uv run python learn/examples/01_first_order_step.py</code></pre>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <p>You are done with this module when you can answer these without looking:</p>
+      <details>
+        <summary>What does <code>ct.feedback(plant, 1)</code> compute?</summary>
+        <p>The closed-loop transfer function \(G/(1+G)\) for unity negative feedback.</p>
+      </details>
+      <details>
+        <summary>Why do we stay in radians?</summary>
+        <p>Because \(\frac{d}{dt}\sin(\omega t) = \omega\cos(\omega t)\) only stays clean in radians; it also keeps small-angle approximations valid.</p>
+      </details>
+      <details>
+        <summary>Which object would you reach for to model a satellite's EOM?</summary>
+        <p><code>ct.ss</code> &mdash; state space, because the dynamics are naturally a set of first-order ODEs.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

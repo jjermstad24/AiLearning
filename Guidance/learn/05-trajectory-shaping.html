@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>05 · Trajectory Shaping &amp; Waypoints — Guidance Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="05">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Guidance Laws</div>
+      <h1>Trajectory Shaping &amp; Waypoints</h1>
+      <p class="lede">
+        Homing laws are for the endgame. Before that, the rocket has to get to the right place with
+        the right heading and enough energy. That is midcourse guidance: waypoints, cross-track error
+        and shaped altitude profiles.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~3 hours</span>
+        <span class="chip">Midcourse</span>
+        <span class="chip">Cross-track control</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Follow a straight path between waypoints using cross-track error.</li>
+      <li>Design a heading command that converges to a path without overshoot.</li>
+      <li>Shape a vertical profile with climb, cruise and descent phases.</li>
+      <li>Decide when to switch from midcourse to terminal guidance.</li>
+    </ol>
+
+    <h2>Cross-track error</h2>
+    <p>
+      Given a path from waypoint \(A\) to waypoint \(B\), the along-track and cross-track errors of a
+      position \(\mathbf p\) are
+    </p>
+    \[
+      \hat{\mathbf t} = \frac{\mathbf B - \mathbf A}{\|\mathbf B - \mathbf A\|},
+      \qquad
+      e_{\text{ct}} = \hat{\mathbf t} \times (\mathbf p - \mathbf A)\cdot\hat{\mathbf z},
+    \]
+    \[
+      e_{\text{at}} = (\mathbf p - \mathbf A)\cdot\hat{\mathbf t}.
+    \]
+    <p>
+      A simple proportional path follower commands a heading offset proportional to cross-track
+      error, then caps it:
+    </p>
+    \[
+      \psi_{\text{cmd}} = \psi_{\text{path}} - k_{ct}\,e_{\text{ct}},
+      \qquad
+      \psi_{\text{cmd}} \in [-\psi_{\max}, \psi_{\max}].
+    \]
+    <p>
+      The minus sign is a sign convention: to move back onto the path, steer toward it. The gain
+      \(k_{ct}\) sets how aggressively the rocket converges; too high and it oscillates across the
+      line.
+    </p>
+
+    <h2>Waypoint switching</h2>
+    <p>
+      A rocket should not fly to a waypoint and stop; it should turn toward the next one as it
+      approaches. Two common rules:
+    </p>
+    <ul>
+      <li><strong>Capture radius:</strong> switch when \(\|\mathbf p - \mathbf B\| &lt; r_{\text{cap}}\).</li>
+      <li><strong>Along-track:</strong> switch when \(e_{\text{at}}\) exceeds the path length minus a lead distance.</li>
+    </ul>
+    <p>
+      Capture radius is simple but cuts corners; along-track switching with a carrot point ahead of
+      the rocket gives smoother turns.
+    </p>
+
+    <h2>The carrot method</h2>
+    <p>
+      Instead of aiming at the current waypoint, project a point a fixed lookahead distance \(L\)
+      along the path and chase that carrot:
+    </p>
+    \[
+      \mathbf p_{\text{carrot}} = \mathbf A + \operatorname{clamp}(e_{\text{at}} + L,\,0,\,\|\mathbf B-\mathbf A\|)\,\hat{\mathbf t}.
+    \]
+    <p>
+      The rocket heads toward the carrot, which naturally rounds corners and avoids the sharp
+      turns of waypoint chasing.
+    </p>
+
+    <h2>Vertical shaping</h2>
+    <p>
+      A model rocket rarely needs a full 3D trajectory optimizer, but it does need an altitude plan.
+      Parameterize altitude as a function of downrange distance \(s\):
+    </p>
+    \[
+      h_{\text{cmd}}(s) =
+      \begin{cases}
+        h_0 + \dot h_{\text{climb}}\, s/V, & s < s_{\text{climb}},\\
+        h_{\text{cruise}}, & s_{\text{climb}} \le s < s_{\text{descent}},\\
+        h_{\text{cruise}} - k_d (s - s_{\text{descent}}), & s \ge s_{\text{descent}}.
+      \end{cases}
+    \]
+    <p>
+      A vertical proportional controller then commands flight-path angle:
+      \(\gamma_{\text{cmd}} = k_h (h_{\text{cmd}} - h)\).
+    </p>
+
+    <h2>Handing off to terminal guidance</h2>
+    <p>
+      Switch to homing when the seeker can see the target and the geometry is favorable. Typical
+      triggers:
+    </p>
+    <ul>
+      <li>Range below a threshold (e.g. 1.5&ndash;3 km for a small rocket).</li>
+      <li>Seeker lock and sufficient signal-to-noise.</li>
+      <li>Target inside the seeker field of view for a full frame.</li>
+    </ul>
+    <div class="callout tip">
+      <span class="callout-title">Avoid the handoff transient</span>
+      <p>
+        If the midcourse path leaves the target far off the nose, the terminal law starts with a
+        huge LOS rate. Shape midcourse so the rocket arrives nearly on a collision course, then hand
+        off. The best terminal guidance is a good midcourse.
+      </p>
+    </div>
+
+    <h2>Simulation: fly a waypoint course</h2>
+    <p>
+      The example flies a three-waypoint course with cross-track control, then hands off to PN for
+      the last leg and plots cross-track error over time.
+    </p>
+    <pre><code>uv run python learn/examples/05_waypoints.py</code></pre>
+    <figure>
+      <img src="assets/plots/waypoint_path.svg" alt="Waypoint path following with cross-track error">
+      <figcaption>Carrot-based waypoint following. The dashed line is the planned path; the solid line is the flown trajectory.</figcaption>
+    </figure>
+
+    <h2>Exercise 5 &mdash; shape the flight</h2>
+    <ol>
+      <li>Sweep \(k_{ct}\) and find the value where the path starts to oscillate.</li>
+      <li>Compare capture radius and along-track switching. Which cuts corners more?</li>
+      <li>Add wind as a constant lateral velocity and show the steady cross-track offset; add integral action to remove it.</li>
+      <li>Design a descent profile that arrives at the target at 300 m altitude.</li>
+    </ol>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>What is cross-track error?</summary>
+        <p>The perpendicular distance from the rocket to the desired path, with sign indicating which side.</p>
+      </details>
+      <details>
+        <summary>Why use a carrot instead of the waypoint itself?</summary>
+        <p>A lookahead point produces smooth corner rounding and avoids aggressive turns at every waypoint.</p>
+      </details>
+      <details>
+        <summary>What makes a good midcourse-to-terminal handoff?</summary>
+        <p>Target in the seeker field of view, adequate range, and a geometry already close to a collision course.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

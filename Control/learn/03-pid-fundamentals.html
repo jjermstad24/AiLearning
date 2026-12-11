@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>03 · PID Fundamentals — Controls Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="03">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">PID</div>
+      <h1>PID Fundamentals</h1>
+      <p class="lede">
+        PID is three ideas stacked together: react to the current error, erase the accumulated
+        error, and anticipate where the error is going. The math is small; the practical details
+        are what separate a working loop from a demo.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~2.5 hours</span>
+        <span class="chip">P / I / D</span>
+        <span class="chip">tuning</span>
+        <span class="chip">anti-windup</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Write the PID law in time, Laplace and discrete forms.</li>
+      <li>Predict the qualitative effect of each term on speed, overshoot and steady-state error.</li>
+      <li>Explain integral windup and derivative kick, and how to fix both.</li>
+      <li>Use at least two tuning methods and know when each is appropriate.</li>
+    </ol>
+
+    <h2>1. The PID law</h2>
+    <p>Let the error be \(e(t) = r(t) - y(t)\), where \(r\) is the reference and \(y\) the measurement. The parallel form is</p>
+    \[ u(t) = K_p\,e(t) + K_i\int_0^t e(\tau)\,d\tau + K_d\,\frac{de(t)}{dt}. \]
+    <p>In the Laplace domain this is a single transfer function:</p>
+    \[ C(s) = K_p + \frac{K_i}{s} + K_d s. \]
+    <p>
+      Many texts use the <em>standard</em> form instead:
+      \(C(s) = K_p\left(1 + \frac{1}{T_i s} + T_d s\right)\), with integral time
+      \(T_i = K_p/K_i\) and derivative time \(T_d = K_d/K_p\). Same controller, different knobs.
+      We will use the parallel form because it maps directly to code.
+    </p>
+
+    <h2>2. What each term actually does</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Term</th><th>Action</th><th>Rise time</th><th>Overshoot</th><th>Settling</th><th>Steady-state error</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>P</strong> &nbsp;\(K_p e\)</td><td>Push proportional to present error</td><td>Faster</td><td>Increases</td><td>Small change</td><td>Reduces, may not remove</td></tr>
+          <tr><td><strong>I</strong> &nbsp;\(K_i\!\int e\)</td><td>Accumulate error until it is gone</td><td>Faster</td><td>Increases</td><td>Worsens</td><td>Removes (for a stable loop)</td></tr>
+          <tr><td><strong>D</strong> &nbsp;\(K_d \dot{e}\)</td><td>React to rate of change</td><td>Small change</td><td>Reduces</td><td>Improves</td><td>No effect</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Why integral action removes offset</h3>
+    <p>
+      At steady state, if the error were a nonzero constant \(e_\infty\), the integrator would keep
+      growing without bound. The only equilibrium is \(e_\infty=0\), provided the closed loop stays
+      stable. That is the whole argument, and it is worth remembering because it also explains the
+      danger: a saturated actuator can keep the integrator winding up even when the error cannot be
+      corrected.
+    </p>
+
+    <figure>
+      <img src="assets/plots/pid_pi_step.svg" alt="Comparison of P-only and PI control on a first-order plant">
+      <figcaption>
+        Plant \(G(s)=1/(s+1)\). Proportional control alone leaves a steady-state error; adding
+        integral action drives it to zero, at the cost of a little more overshoot.
+      </figcaption>
+    </figure>
+
+    <h2>3. PID in code</h2>
+    <p>Real controllers run at a fixed sample time \(T_s\). A straightforward positional implementation is:</p>
+    <pre><code>class PID:
+    def __init__(self, kp, ki, kd, dt, u_min=-1.0, u_max=1.0):
+        self.kp, self.ki, self.kd = kp, ki, kd
+        self.dt = dt
+        self.u_min, self.u_max = u_min, u_max
+        self.integral = 0.0
+        self.y_prev = None
+
+    def update(self, r, y):
+        e = r - y
+        self.integral += e * self.dt
+
+        # Derivative on the measurement avoids a "kick" when r steps.
+        d = 0.0 if self.y_prev is None else (y - self.y_prev) / self.dt
+        self.y_prev = y
+
+        u = self.kp * e + self.ki * self.integral - self.kd * d
+
+        # Clamp output, then clamp the integrator (simple anti-windup).
+        u_sat = max(self.u_min, min(self.u_max, u))
+        if u != u_sat:
+            self.integral -= e * self.dt
+        return u_sat</code></pre>
+    <div class="callout warn">
+      <span class="callout-title">Three things this snippet is already doing for you</span>
+      <ul>
+        <li><strong>Derivative on measurement</strong> instead of on error, so a step in the setpoint does not produce an enormous derivative spike.</li>
+        <li><strong>Output clamping</strong> to respect actuator limits.</li>
+        <li><strong>Conditional integration</strong> to limit windup. The module 04 lab will show how this fails and how to do better.</li>
+      </ul>
+    </div>
+
+    <h2>4. Practical issues that matter more than the math</h2>
+    <h3>Integral windup</h3>
+    <p>
+      If the actuator saturates while the error persists, the integral keeps accumulating. When the
+      system finally catches up, the stored integral drives a large overshoot. Fixes:
+    </p>
+    <ul>
+      <li><strong>Clamping:</strong> stop integrating when the output is saturated and the error would push it further into saturation.</li>
+      <li><strong>Back-calculation:</strong> feed the difference between the saturated and unsaturated command back into the integrator through a time constant.</li>
+      <li><strong>Conditional integration:</strong> only integrate when the error is small or the actuator has headroom.</li>
+    </ul>
+
+    <h3>Derivative noise amplification</h3>
+    <p>
+      Differentiation amplifies high-frequency sensor noise. In practice, replace \(K_d s\) with a
+      filtered derivative:
+    </p>
+    \[ C_d(s) = \frac{K_d s}{1 + s\,\tau_f}, \qquad \tau_f \approx \frac{T_d}{N}, \]
+    <p>with \(N\) typically between 5 and 20. The filter caps the high-frequency gain while keeping the low-frequency phase lead.</p>
+
+    <h3>Setpoint weighting</h3>
+    <p>
+      A setpoint change and a disturbance do not need the same response. Use
+      \(e_p = b\,r - y\) in the proportional term and derivative on \(y\) only. \(b\in[0,1]\)
+      trades tracking aggressiveness for smoother setpoint transitions.
+    </p>
+
+    <h2>5. Tuning methods</h2>
+    <h3>Manual, model-free</h3>
+    <ol>
+      <li>Start with \(K_i=K_d=0\). Raise \(K_p\) until the response is fast but still acceptable.</li>
+      <li>Add \(K_i\) to remove offset, then back off if it rings.</li>
+      <li>Add \(K_d\) to damp overshoot, using a filtered derivative.</li>
+      <li>Re-check at the extremes of your operating range, not just the nominal point.</li>
+    </ol>
+
+    <h3>Ziegler&ndash;Nichols (ultimate gain)</h3>
+    <p>With I and D off, raise \(K_p\) until the loop oscillates continuously. Record that gain \(K_u\) and the period \(P_u\). Then:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Controller</th><th>\(K_p\)</th><th>\(T_i\)</th><th>\(T_d\)</th></tr></thead>
+        <tbody>
+          <tr><td>P</td><td>\(0.5K_u\)</td><td>&mdash;</td><td>&mdash;</td></tr>
+          <tr><td>PI</td><td>\(0.45K_u\)</td><td>\(P_u/1.2\)</td><td>&mdash;</td></tr>
+          <tr><td>PID</td><td>\(0.6K_u\)</td><td>\(P_u/2\)</td><td>\(P_u/8\)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Convert with \(K_i=K_p/T_i\) and \(K_d=K_pT_d\). These rules are intentionally aggressive; treat them as starting points, not final answers.</p>
+
+    <h3>Model-based</h3>
+    <p>
+      If you have a model (you will after module 05), you can pick closed-loop poles directly or use
+      an optimization criterion. That is what pole placement and LQR do in module 08.
+    </p>
+
+    <h2>6. Building and simulating a PID loop in Python</h2>
+    <pre><code>import numpy as np
+import control as ct
+
+s = ct.tf("s")
+plant = 1 / (s + 1)
+
+kp, ki, kd = 5.0, 2.0, 0.2
+C = kp + ki / s + kd * s
+
+closed = ct.feedback(C * plant, 1)
+resp = ct.step_response(closed, T=np.linspace(0, 8, 600))
+print("steady-state output:", np.asarray(resp.outputs).squeeze()[-1])</code></pre>
+    <p>Change one gain at a time and watch which specification moves. The lab in module 04 turns this into a scored exercise.</p>
+
+    <h2>Exercise 3 &mdash; reason before you simulate</h2>
+    <ol>
+      <li>For a plant with DC gain \(G(0)=1\), what steady-state error does P-only control with \(K_p=9\) leave for a unit step? Confirm with a simulation.</li>
+      <li>Will adding integral action make the response faster or slower in the short term? Why?</li>
+      <li>What happens to the derivative term if the measurement is noisy at 50 Hz and you sample at 100 Hz without a filter?</li>
+    </ol>
+    <details>
+      <summary>Show answer</summary>
+      <p>(1) \(e_\infty = 1/(1+K_pG(0)) = 0.1\).</p>
+      <p>(2) Initially slower: the integrator state starts at zero, so early on the command is mostly proportional. It catches up over time and removes the offset.</p>
+      <p>(3) The finite-difference derivative aliases the noise and produces a huge, jittery command. Always filter the derivative in practice.</p>
+    </details>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>What is the Laplace-domain PID controller?</summary>
+        <p>\(C(s)=K_p+K_i/s+K_d s\).</p>
+      </details>
+      <details>
+        <summary>Why does integral action risk large overshoot after saturation?</summary>
+        <p>The integrator accumulates error while the actuator is saturated; when the plant catches up, that stored energy must be unwound, producing overshoot. Anti-windup limits this.</p>
+      </details>
+      <details>
+        <summary>Why differentiate the measurement instead of the error?</summary>
+        <p>A step in the reference makes \(\dot{e}\) impulsive. Differentiating the measurement removes that setpoint kick while still damping the plant's motion.</p>
+      </details>
+    </div>
+
+    <p><strong>Next:</strong> take the controls off the page in <a href="04-pid-lab.html">04 &middot; PID Lab</a>.</p>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

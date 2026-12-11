@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>06 · Optimal &amp; Predictive Guidance — Guidance Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="06">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Targeting</div>
+      <h1>Optimal &amp; Predictive Guidance</h1>
+      <p class="lede">
+        Instead of reacting to LOS rate, predict where the miss will be and cancel it. Zero-effort
+        miss and zero-effort velocity turn guidance into a small optimal-control problem &mdash; the
+        same idea behind Apollo's powered descent.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~3.5 hours</span>
+        <span class="chip">ZEM / ZEV</span>
+        <span class="chip">Optimal control</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Define zero-effort miss and zero-effort velocity.</li>
+      <li>Derive the minimum-energy intercept command from ZEM.</li>
+      <li>Add target acceleration to the prediction.</li>
+      <li>Explain the link to Apollo-style predictive guidance.</li>
+    </ol>
+
+    <h2>Zero-effort miss</h2>
+    <p>
+      <strong>Zero-effort miss</strong> (ZEM) answers: if I stop steering now, how far from the target
+      will I be at the predicted intercept time? For relative position \(\mathbf r\) and velocity
+      \(\mathbf v\), with time-to-go \(t_{go}\):
+    </p>
+    \[
+      \mathbf{ZEM} = \mathbf r + \mathbf v\,t_{go} + \tfrac{1}{2}\mathbf a_T\,t_{go}^2.
+    \]
+    <p>
+      The first two terms are just the current relative state projected forward. The last term
+      predicts the extra displacement caused by a target maneuver \(\mathbf a_T\). If ZEM is zero,
+      the current state is already on a collision course.
+    </p>
+
+    <h2>Zero-effort velocity</h2>
+    <p>
+      For rendezvous, matching the target's velocity matters too. <strong>Zero-effort velocity</strong>
+      is the relative velocity at intercept if no further command is applied:
+    </p>
+    \[
+      \mathbf{ZEV} = \mathbf v + \mathbf a_T\,t_{go}.
+    \]
+    <p>
+      Intercept guidance needs ZEM; rendezvous or docking needs both ZEM and ZEV.
+    </p>
+
+    <h2>The optimal command</h2>
+    <p>
+      Minimize the control effort \(\int a^2\,dt\) subject to driving ZEM to zero at \(t_{go}\). The
+      solution for pure intercept (final velocity free) is
+    </p>
+    \[
+      \mathbf a_{\text{cmd}} = -\frac{3}{t_{go}^2}\,\mathbf{ZEM}.
+    \]
+    <p>
+      For rendezvous (final relative velocity also zero) the minimum-effort command is
+    </p>
+    \[
+      \mathbf a_{\text{cmd}} = -\frac{6}{t_{go}^2}\,\mathbf{ZEM} + \frac{2}{t_{go}}\,\mathbf{ZEV}.
+    \]
+    <div class="callout tip">
+      <span class="callout-title">PN is an approximation of this</span>
+      <p>
+        For a non-maneuvering target and small angles, the ZEM command reduces to \(3 V_c \dot\lambda\):
+        optimal intercept guidance with a navigation constant of three. That is why \(N \approx 3\)
+        keeps showing up.
+      </p>
+    </div>
+
+    <h2>Time-to-go</h2>
+    <p>
+      Everything hinges on \(t_{go}\). The simplest estimate is range over closing speed:
+      \(t_{go} = R / V_c\). It is exact for a constant-speed collision course and optimistic when the
+      rocket is turning. Better estimates come from solving the collision triangle or from the
+      predicted intercept point in Module 07.
+    </p>
+
+    <h2>Apollo and predictive guidance</h2>
+    <p>
+      The Apollo lunar-module guidance computed a predicted landing point from the current state and
+      a thrust profile, compared it to the target, and updated the command. That is the same loop:
+      predict the zero-effort outcome, measure the error, command a correction. ZEM/ZEV is the
+      linear-quadratic version of that idea.
+    </p>
+
+    <h2>Simulation: ZEM/ZEV versus PN</h2>
+    <p>
+      The example flies a target that maneuvers late, compares PN, ZEM-only and ZEM/ZEV, and plots
+      the command history. Watch how the optimal law spends its acceleration earlier.
+    </p>
+    <pre><code>uv run python learn/examples/06_optimal_guidance.py</code></pre>
+    <figure>
+      <img src="assets/plots/zem_guidance.svg" alt="ZEM guidance command and miss distance">
+      <figcaption>Zero-effort-miss guidance versus proportional navigation. The optimal law anticipates the maneuver instead of chasing it.</figcaption>
+    </figure>
+
+    <h2>Exercise 6 &mdash; predict the prediction</h2>
+    <ol>
+      <li>Compute ZEM by hand at three points in a crossing engagement.</li>
+      <li>Compare \(t_{go}=R/V_c\) to the true time-to-intercept. Where is it worst?</li>
+      <li>Add a 0.2 s command delay. Which law degrades more, PN or ZEM?</li>
+      <li>Show numerically that the ZEM command equals \(3V_c\dot\lambda\) for small LOS angles.</li>
+    </ol>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>What does ZEM mean physically?</summary>
+        <p>The miss vector that would result at intercept time if the rocket applied no further guidance acceleration.</p>
+      </details>
+      <details>
+        <summary>Why does rendezvous need ZEV?</summary>
+        <p>Because arriving at the target's position is not enough; you must also match its velocity to stay there.</p>
+      </details>
+      <details>
+        <summary>When is \(t_{go}=R/V_c\) a poor estimate?</summary>
+        <p>When the rocket is turning hard or the target is maneuvering, so the closing geometry is not a straight collision course.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

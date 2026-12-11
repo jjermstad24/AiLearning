@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>05 · Modeling &amp; EOM — Controls Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="05">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Modeling</div>
+      <h1>Modeling &amp; EOM</h1>
+      <p class="lede">
+        A controller can only be as good as the model it is designed on. This module turns physics
+        into equations of motion, then into the first-order state-space form the computer wants.
+        The running example is a satellite attitude axis.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~3 hours</span>
+        <span class="chip">Newton / Euler</span>
+        <span class="chip">linearization</span>
+        <span class="chip">SymPy</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Write equations of motion for translation and rotation from first principles.</li>
+      <li>Model a satellite attitude axis with a reaction wheel and disturbances.</li>
+      <li>Linearize a nonlinear model about an operating point.</li>
+      <li>Convert the result to \(\dot{x}=Ax+Bu\) and verify it numerically.</li>
+    </ol>
+
+    <h2>1. The recipe</h2>
+    <p>Modeling is repetitive in a good way. Follow the same five steps every time:</p>
+    <ol>
+      <li><strong>Choose coordinates.</strong> What are the generalized coordinates? What are the inputs and outputs?</li>
+      <li><strong>Draw the free-body diagram.</strong> Every force and torque, with a sign convention.</li>
+      <li><strong>Apply Newton&ndash;Euler.</strong> \(\sum F = m\ddot{x}\) and \(\sum \tau = J\ddot{\theta}\) for simple bodies; more generally \(\dot{H} = \tau_{\text{ext}}\).</li>
+      <li><strong>Eliminate constraints</strong> and collect derivatives.</li>
+      <li><strong>Arrange as first-order ODEs</strong> by choosing states \(x_1=\theta,\ x_2=\dot{\theta},\dots\)</li>
+    </ol>
+
+    <h2>2. Translation warm-up: mass&ndash;spring&ndash;damper</h2>
+    <p>For mass \(m\), spring \(k\), damper \(c\), force input \(F\):</p>
+    \[ m\ddot{x} + c\dot{x} + kx = F. \]
+    <p>Choose \(x_1=x,\ x_2=\dot{x}\). Then</p>
+    \[ \begin{bmatrix}\dot{x}_1\\ \dot{x}_2\end{bmatrix} = \begin{bmatrix}0 & 1\\ -\frac{k}{m} & -\frac{c}{m}\end{bmatrix}\begin{bmatrix}x_1\\x_2\end{bmatrix} + \begin{bmatrix}0\\ \frac{1}{m}\end{bmatrix}F. \]
+    <p>This is the template: position and velocity as states, acceleration solved from the force balance.</p>
+
+    <h2>3. Rotation: one satellite axis</h2>
+    <p>
+      Consider a rigid satellite free to rotate about a single axis with moment of inertia \(J\).
+      A reaction wheel applies a torque \(u\) to the body, and a disturbance torque \(d\) acts
+      about the same axis. Angular momentum balance gives
+    </p>
+    \[ J\ddot{\theta} = u + d. \]
+    <p>With viscous bearing/friction torque \(-c\dot{\theta}\) included:</p>
+    \[ J\ddot{\theta} + c\dot{\theta} = u + d. \]
+    <p>In state form, with \(x=[\theta,\ \dot{\theta}]^T\):</p>
+    \[ \dot{x} = \begin{bmatrix}0 & 1\\ 0 & -\frac{c}{J}\end{bmatrix}x + \begin{bmatrix}0\\ \frac{1}{J}\end{bmatrix}u + \begin{bmatrix}0\\ \frac{1}{J}\end{bmatrix}d, \qquad y = \begin{bmatrix}1 & 0\end{bmatrix}x. \]
+
+    <h3>Where the reaction-wheel torque comes from</h3>
+    <p>
+      A reaction wheel is a spinning rotor. The motor torque \(\tau_m\) accelerates the wheel; the
+      equal and opposite torque on the spacecraft is what rotates the body. Including the wheel's
+      relative rate \(\Omega\) and inertia \(J_w\), the coupled equations are
+    </p>
+    \[ J_w(\ddot{\theta}+\dot{\Omega}) = \tau_m, \qquad J\ddot{\theta} = -\tau_m + d. \]
+    <p>
+      Eliminating \(\tau_m\) shows that wheel momentum and body rate are coupled. For first
+      controller designs we treat the body torque \(u=-\tau_m\) as the input and enforce wheel
+      limits (torque and momentum) as actuator constraints. The capstone adds the wheel state
+      explicitly.
+    </p>
+
+    <h3>Three axes (for later)</h3>
+    <p>
+      The full rigid-body attitude equation is the Euler equation
+    </p>
+    \[ J\dot{\omega} + \omega \times (J\omega) = \tau, \]
+    <p>
+      where \(J\) is the inertia matrix and \(\omega\) the body angular rate. The cross term is what
+      makes 3-axis attitude control nonlinear. Near a slowly rotating operating point,
+      \(\omega\times(J\omega)\) is small and the three axes approximately decouple &mdash; which is
+      why the single-axis model is a legitimate first design.
+    </p>
+    <div class="callout">
+      <span class="callout-title">Sign conventions</span>
+      <p>
+        Write them down before deriving anything: positive rotation direction, positive torque
+        direction, and the sign of the measured angle. Most "the controller makes it worse" bugs are
+        a sign error, not a gain error.
+      </p>
+    </div>
+
+    <h2>4. Nonlinear models and linearization</h2>
+    <p>Most real plants are nonlinear:</p>
+    \[ \dot{x} = f(x,u), \qquad y = h(x,u). \]
+    <p>
+      Controllers are usually designed on a linear approximation about an operating point
+      \((x_0,u_0)\) that satisfies \(f(x_0,u_0)=0\). Define perturbations
+      \(\delta x = x-x_0\), \(\delta u = u-u_0\), and Taylor-expand:
+    </p>
+    \[ \delta\dot{x} \approx A\,\delta x + B\,\delta u, \qquad \delta y \approx C\,\delta x + D\,\delta u, \]
+    \[ A = \left.\frac{\partial f}{\partial x}\right|_{(x_0,u_0)},\quad B = \left.\frac{\partial f}{\partial u}\right|_{(x_0,u_0)},\quad C = \left.\frac{\partial h}{\partial x}\right|_{(x_0,u_0)}. \]
+    <p>
+      For the satellite, the natural operating point is a fixed attitude
+      \(\theta_0\), \(\dot{\theta}_0=0\), \(u_0=0\) (or the constant torque needed to hold a
+      gravity-gradient attitude). The linear model is then valid for small excursions around it.
+    </p>
+
+    <h2>5. Doing it symbolically with SymPy</h2>
+    <p>
+      Symbolic derivation is a superpower: derive once, check the units, then generate the numeric
+      matrices. A compact workflow for the damped axis:
+    </p>
+    <pre><code>import sympy as sp
+
+t = sp.symbols("t", positive=True)
+J, c = sp.symbols("J c", positive=True)
+u, uu = sp.Function("u")(t), sp.Symbol("uu")
+
+theta = sp.Function("theta")(t)
+theta_d = sp.Derivative(theta, t)
+theta_dd = sp.Derivative(theta, t, 2)
+
+ode = sp.Eq(J * theta_dd + c * theta_d, u)
+accel = sp.solve(ode, theta_dd)[0].subs({u: uu})
+
+x1, x2 = sp.symbols("x1 x2")
+f = sp.Matrix([
+    x2,
+    accel.subs({theta: x1, theta_d: x2}),
+])
+
+A = sp.simplify(f.jacobian([x1, x2]))
+B = sp.simplify(f.jacobian([uu]))
+print("A =", A)
+print("B =", B)</code></pre>
+    <p>
+      Run it and you should recover \(A=\begin{bmatrix}0&1\\0&-c/J\end{bmatrix}\),
+      \(B=\begin{bmatrix}0\\1/J\end{bmatrix}\). The point is not the answer &mdash; it is that the
+      same workflow scales to messy multibody problems.
+    </p>
+
+    <h2>6. From EOM to a simulation</h2>
+    <p>Once you have \(A,B,C,D\), everything else in the course applies directly:</p>
+    <pre><code>import numpy as np
+import control as ct
+
+J, c = 0.05, 0.01
+A = np.array([[0.0, 1.0], [0.0, -c / J]])
+B = np.array([[0.0], [1.0 / J]])
+C = np.array([[1.0, 0.0]])
+D = np.array([[0.0]])
+
+axis = ct.ss(A, B, C, D,
+             states=["theta", "theta_dot"],
+             inputs=["torque"],
+             outputs=["angle"])
+print(axis)
+print("poles:", axis.poles())</code></pre>
+
+    <h2>Exercise 5 &mdash; derive, then verify</h2>
+    <ol>
+      <li>Derive the state-space model for a satellite axis with inertia \(J=0.08\), damping \(c=0.02\), and a constant disturbance \(d\). Treat \(d\) as a second input.</li>
+      <li>What are the open-loop poles? What does that imply about passive stability?</li>
+      <li>Write a short script that builds the model with <code>ct.ss</code> and compares its step response to an Euler simulation of the same ODE.</li>
+      <li>Bonus: use SymPy to linearize a pendulum \(\ddot{\theta}+\frac{g}{L}\sin\theta=0\) about \(\theta_0=0\) and about \(\theta_0=\pi\).</li>
+    </ol>
+    <details>
+      <summary>Show answer for (1) and (2)</summary>
+      <p>\(A=\begin{bmatrix}0&1\\0&-c/J\end{bmatrix}=\begin{bmatrix}0&1\\0&-0.25\end{bmatrix}\), \(B=\begin{bmatrix}0&0\\1/J&1/J\end{bmatrix}\) if \(u\) and \(d\) are separate inputs.</p>
+      <p>Poles at \(s=0\) and \(s=-0.25\): one pole on the imaginary axis, so the open loop is marginally stable. Without feedback a constant torque produces a ramp in angle.</p>
+    </details>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>Why do we choose position and velocity as states?</summary>
+        <p>Because the equations are second order. Splitting into first-order states \(x_1=\theta\), \(x_2=\dot\theta\) turns one second-order ODE into two first-order ODEs, which is the state-space form.</p>
+      </details>
+      <details>
+        <summary>What is the operating point used for?</summary>
+        <p>It is the equilibrium about which we linearize. The linear model describes small perturbations \(\delta x,\delta u\) around it.</p>
+      </details>
+      <details>
+        <summary>Why is the single-axis satellite model legitimate if the real thing is 3-axis?</summary>
+        <p>When the cross-coupling term \(\omega\times J\omega\) is small and the axes are nearly decoupled, each axis behaves like an independent second-order system to first order.</p>
+      </details>
+    </div>
+
+    <p><strong>Next:</strong> package the model properly in <a href="06-state-space.html">06 &middot; State Space</a>.</p>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

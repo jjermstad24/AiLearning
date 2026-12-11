@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>10 · Rocket Navigation Capstone — Navigation Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="10">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Capstone</div>
+      <h1>Rocket Navigation Capstone</h1>
+      <p class="lede">
+        Fly a rocket on inertial data, correct it with GNSS, survive a sensor fault and report a
+        navigation solution with honest uncertainty. Everything from Modules 01&ndash;09 comes
+        together here.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~10+ hours</span>
+        <span class="chip">Integration</span>
+        <span class="chip">Your code</span>
+      </div>
+    </div>
+
+    <h2>The mission</h2>
+    <div class="card">
+      <p>
+        A rocket boosts for 2 s, coasts for 40 s, and must report its position, velocity and attitude
+        throughout. It has a biased IMU, 5 Hz GNSS, a barometer and a star tracker. At t = 20 s one
+        GNSS measurement becomes corrupted; at t = 30 s GNSS drops out for 6 s.
+      </p>
+      <p style="margin-bottom:0">
+        Success: horizontal position error below 10 m at apogee, no divergence during the outage, and
+        the corrupted measurements rejected rather than followed.
+      </p>
+    </div>
+
+    <h2>What you will build</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Piece</th><th>Requirement</th><th>From module</th></tr></thead>
+        <tbody>
+          <tr><td>Frames</td><td>NED navigation, body IMU, geodetic GNSS</td><td>01</td></tr>
+          <tr><td>Truth model</td><td>Boost and coast trajectory with sensor models</td><td>02, 03</td></tr>
+          <tr><td>INS</td><td>Attitude, velocity and position mechanization</td><td>04</td></tr>
+          <tr><td>GNSS</td><td>Position/velocity fix with realistic noise</td><td>05</td></tr>
+          <tr><td>Filter</td><td>Error-state Kalman filter with bias states</td><td>06, 07</td></tr>
+          <tr><td>Fusion</td><td>Loosely coupled INS/GNSS update</td><td>08</td></tr>
+          <tr><td>Integrity</td><td>Innovation gating and outage handling</td><td>08</td></tr>
+          <tr><td>Attitude</td><td>Gyro propagation plus star-tracker corrections</td><td>09</td></tr>
+          <tr><td>Evaluation</td><td>Error, covariance consistency and NIS</td><td>08, 09</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Starter skeleton</h2>
+    <p>
+      <code>learn/examples/10_capstone_starter.py</code> provides the truth simulator, sensor models,
+      the filter loop and the plots. The mechanization, measurement model and gating logic are left as
+      TODOs. Fill them in one at a time and keep the plots running.
+    </p>
+    <pre><code>uv run python learn/examples/10_capstone_starter.py</code></pre>
+
+    <h2>Suggested milestones</h2>
+    <ol class="objectives">
+      <li>Propagate a truth trajectory and plot position and attitude.</li>
+      <li>Add the IMU and GNSS sensor models; inspect the noise.</li>
+      <li>Implement inertial mechanization and watch it drift with no aiding.</li>
+      <li>Add GNSS updates and bring the error under control.</li>
+      <li>Add bias states so the filter learns the sensor biases.</li>
+      <li>Add innovation gating and reject the corrupted measurements.</li>
+      <li>Survive the GNSS outage on inertial data alone.</li>
+      <li>Report error, \(2\sigma\) bounds and NIS consistency.</li>
+      <li>Add star-tracker attitude fixes and close the attitude loop.</li>
+    </ol>
+
+    <h2>Design questions to answer in your write-up</h2>
+    <ul>
+      <li>What state vector did you choose, and why those states?</li>
+      <li>How did you set \(Q\) and \(R\) from the sensor models?</li>
+      <li>Is your filter consistent? Show the NIS histogram.</li>
+      <li>What happened during the outage, and how large was the drift?</li>
+      <li>How quickly did gating catch the fault, and at what false-alarm rate?</li>
+      <li>What would you change for a 10-minute flight?</li>
+    </ul>
+
+    <div class="callout tip">
+      <span class="callout-title">Integrate with the other labs</span>
+      <p>
+        Feed this navigation solution to the <strong>Guidance</strong> capstone instead of truth, and
+        send the attitude estimate to the <strong>Control</strong> capstone. That closes the loop:
+        estimate, decide, actuate.
+      </p>
+    </div>
+
+    <div class="callout check">
+      <span class="callout-title">Definition of done</span>
+      <p>You are finished when a fresh reader can run one command, reproduce your plots, and see that
+      the filter is consistent, fault-tolerant and uses no truth values in its update.</p>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

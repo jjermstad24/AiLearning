@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>01 · Frames &amp; Relative Motion — Guidance Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="01">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Foundations</div>
+      <h1>Frames &amp; Relative Motion</h1>
+      <p class="lede">
+        Every guidance law is a statement about the line of sight. Before we can control it, we have
+        to describe it: frames, the relative position vector, range, closing velocity and the LOS
+        rates that make the whole subject work.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~2 hours</span>
+        <span class="chip">Vectors</span>
+        <span class="chip">Trigonometry</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Name the frames we use and state what each one is fixed to.</li>
+      <li>Compute the relative position and velocity vectors between rocket and target.</li>
+      <li>Derive range, closing velocity, LOS angle and LOS rate from those vectors.</li>
+      <li>See why the LOS rate, not the heading error, drives a good intercept.</li>
+    </ol>
+
+    <h2>Frames</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Frame</th><th>Fixed to</th><th>Used for</th></tr></thead>
+        <tbody>
+          <tr><td>Inertial (I)</td><td>The ground, treated as non-accelerating</td><td>Newton's laws, integrating the flight</td></tr>
+          <tr><td>Body (B)</td><td>The rocket, \(+x_b\) out the nose</td><td>What the seeker and autopilot see</td></tr>
+          <tr><td>Target (T)</td><td>The target's velocity vector</td><td>Defining target maneuvers</td></tr>
+          <tr><td>Line-of-sight (LOS)</td><td>The rocket-to-target line</td><td>Every homing guidance law</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      In a 2D first pass we use a single inertial frame with \(+x\) east and \(+y\) north. The body
+      frame is rotated by the heading angle \(\psi\). The rotation from body to inertial is
+      \[
+        R(\psi) = \begin{bmatrix}\cos\psi & -\sin\psi\\ \sin\psi & \cos\psi\end{bmatrix}.
+      \]
+    </p>
+
+    <h2>Relative geometry</h2>
+    <p>Let \(\mathbf{r}_R\) be the rocket position and \(\mathbf{r}_T\) the target position. The relative position is</p>
+    \[
+      \mathbf{r} = \mathbf{r}_T - \mathbf{r}_R,
+      \qquad
+      \mathbf{v} = \mathbf{v}_T - \mathbf{v}_R = \dot{\mathbf{r}}.
+    \]
+    <p>The range and the LOS angle are</p>
+    \[
+      R = \|\mathbf{r}\| = \sqrt{r_x^2 + r_y^2},
+      \qquad
+      \lambda = \operatorname{atan2}(r_y, r_x).
+    \]
+    <p>
+      The <strong>closing velocity</strong> is the component of relative velocity along the LOS. It is
+      positive when the range is shrinking:
+    </p>
+    \[
+      V_c = -\frac{\mathbf{r}\cdot\mathbf{v}}{R} = -\dot{R}.
+    \]
+    <p>
+      The <strong>LOS rate</strong> is the component of relative velocity perpendicular to the LOS,
+      divided by range:
+    </p>
+    \[
+      \dot{\lambda} = \frac{r_x v_y - r_y v_x}{R^2}.
+    \]
+    <div class="callout tip">
+      <span class="callout-title">The key intuition</span>
+      <p>
+        If the LOS rate is zero, the rocket is on a collision course right now. All of the classic
+        homing laws are attempts to drive \(\dot\lambda\) to zero, because a constant-bearing course
+        means the two bodies will meet.
+      </p>
+    </div>
+
+    <h2>Lead angle</h2>
+    <p>
+      To hit a moving target you must aim ahead of it. In the body frame, the angle between the
+      velocity vector and the LOS is
+    </p>
+    \[
+      \beta = \operatorname{atan2}\!\left(\frac{\mathbf{v}_R \times \mathbf{r}}{\mathbf{v}_R\cdot\mathbf{r}}\right).
+    \]
+    <p>
+      For a target crossing at speed \(V_t\) and range \(R\), a rough lead angle is
+      \(\arcsin(V_t/V_R)\) when the rocket is much faster. Module 02 makes this exact for a
+      constant-velocity target.
+    </p>
+
+    <h2>Worked example</h2>
+    <p>
+      A rocket at \((0,0)\) moving at \(200\,\text{m/s}\) along \(+x\) sees a target at
+      \((1000, 500)\) moving at \(30\,\text{m/s}\) along \(+y\). Then
+      \(\mathbf{r} = (1000, 500)\), \(R = 1118\) m, and
+      \(\mathbf{v} = (-200, 30)\) m/s. The closing velocity is
+      \(V_c = -(-200\cdot1000 + 30\cdot500)/1118 = 165.5\) m/s. The LOS rate is
+      \((1000\cdot30 - 500\cdot(-200))/1118^2 = 0.104\) rad/s &mdash; large, so a guidance correction
+      is required.
+    </p>
+
+    <h2>Exercise 1 &mdash; build the geometry</h2>
+    <p>Open <code>learn/examples/01_relative_motion.py</code> and:</p>
+    <ol>
+      <li>Plot a target crossing the rocket's path at three ranges: 500 m, 1000 m and 2000 m.</li>
+      <li>Print \(R\), \(V_c\) and \(\dot\lambda\) at each. Predict the trend before running.</li>
+      <li>Change the target speed to zero and explain what happens to \(\dot\lambda\).</li>
+    </ol>
+    <pre><code>uv run python learn/examples/01_relative_motion.py</code></pre>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <p>You are done when you can derive these from \(\mathbf r\) and \(\mathbf v\) on paper:</p>
+      <details>
+        <summary>Why is \(V_c = -\mathbf r\cdot\mathbf v / R\)?</summary>
+        <p>Because \(\dot R = \frac{d}{dt}\sqrt{\mathbf r\cdot\mathbf r} = (\mathbf r\cdot\mathbf v)/R\), and closing speed is the rate of decrease of range.</p>
+      </details>
+      <details>
+        <summary>What does a zero LOS rate imply?</summary>
+        <p>The relative velocity is purely along the LOS, so the current geometry is a collision course (constant bearing).</p>
+      </details>
+      <details>
+        <summary>Why does a crossing target produce a large LOS rate at short range?</summary>
+        <p>\(\dot\lambda\) is transverse velocity divided by \(R\), so as \(R\) shrinks the same crossing speed produces a larger angular rate.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

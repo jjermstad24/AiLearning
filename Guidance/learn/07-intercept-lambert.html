@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>07 · Intercept &amp; Lambert — Guidance Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="07">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Targeting</div>
+      <h1>Intercept &amp; Lambert</h1>
+      <p class="lede">
+        To hit a moving target you must solve for the meeting point, not the current position. In the
+        atmosphere that is a predictor-corrector loop; outside it, it is Lambert's problem.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~3 hours</span>
+        <span class="chip">Time-to-go</span>
+        <span class="chip">Lambert's problem</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Iterate a predicted intercept point for a constant-velocity target.</li>
+      <li>Understand Lambert's problem and when it applies.</li>
+      <li>Compute a required transfer velocity from two positions and a flight time.</li>
+      <li>Recognize when a midcourse correction is worth the fuel.</li>
+    </ol>
+
+    <h2>The predicted intercept point</h2>
+    <p>
+      If the target flies at constant velocity, the intercept point \(\mathbf P\) must satisfy both
+      the rocket's travel time and the target's:
+    </p>
+    \[
+      \|\mathbf P - \mathbf r_R\| = V_R\,t_{go},
+      \qquad
+      \mathbf P = \mathbf r_T + \mathbf v_T\,t_{go}.
+    \]
+    <p>
+      Substitute the second into the first and you get a scalar equation in \(t_{go}\):
+    </p>
+    \[
+      \left\|\mathbf r_T + \mathbf v_T t_{go} - \mathbf r_R\right\|^2 = V_R^2 t_{go}^2.
+    \]
+    <p>
+      This is a quadratic in \(t_{go}\). Solve it, discard the negative root, then aim at
+      \(\mathbf P\). With a moving rocket speed, wrap the whole thing in a fixed-point iteration:
+      guess \(t_{go}\), compute the intercept point, compute the new time, repeat until it stops
+      changing.
+    </p>
+    <div class="callout">
+      <span class="callout-title">A five-line predictor</span>
+      <p>
+        <code>tgo = R / Vc</code>, then loop: <code>P = rT + vT*tgo</code>,
+        <code>tgo = norm(P - rR) / VR</code>. It converges in a handful of iterations for a
+        constant-speed rocket and a non-maneuvering target.
+      </p>
+    </div>
+
+    <h2>Lambert's problem</h2>
+    <p>
+      Outside the atmosphere, a rocket follows a conic. Lambert's problem asks: given two position
+      vectors \(\mathbf r_1\), \(\mathbf r_2\) and a time of flight \(\Delta t\), what orbit connects
+      them? The answer gives the required velocity at each end.
+    </p>
+    <p>
+      The universal-variable form is usually solved numerically. The key quantity is the
+      <strong>universal anomaly</strong> \(\chi\), which satisfies Kepler's equation:
+    </p>
+    \[
+      \sqrt{\mu}\,\Delta t = \chi^3 S(\chi) + \sigma\sqrt{\mu}\,\chi^2 C(\chi),
+    \]
+    <p>
+      where \(\sigma\) depends on the chord and radii, and \(S, C\) are Stumpff functions. Once
+      \(\chi\) is known, the terminal velocities follow from the Lagrange coefficients:
+    </p>
+    \[
+      \mathbf v_1 = \frac{\mathbf r_2 - f\,\mathbf r_1}{g},
+      \qquad
+      \mathbf v_2 = \frac{\dot g\,\mathbf r_2 - \mathbf r_1}{g}.
+    \]
+    <p>
+      We will use <code>scipy.optimize.root_scalar</code> on the time-of-flight equation rather than
+      memorizing the closed forms.
+    </p>
+
+    <h2>Flat-earth shortcut</h2>
+    <p>
+      For a model rocket with a short flight time and modest altitude, gravity is nearly constant and
+      the Lambert problem collapses to ballistic targeting. The required launch velocity for a
+      target at \((\Delta x, \Delta y)\) after time \(t\) is
+    </p>
+    \[
+      v_x = \frac{\Delta x}{t},
+      \qquad
+      v_y = \frac{\Delta y + \tfrac{1}{2}g t^2}{t}.
+    \]
+    <p>
+      That is the equation the predictor-corrector is really solving when it aims a rocket.
+    </p>
+
+    <h2>Midcourse corrections</h2>
+    <p>
+      A correction costs fuel, so only make one when the predicted miss exceeds a deadband:
+    </p>
+    \[
+      \|\mathbf{ZEM}\| > \varepsilon \quad\Rightarrow\quad \text{recompute and burn.}
+    \]
+    <p>
+      The deadband should shrink as \(t_{go}\) shrinks, because a miss early is cheap to fix and a
+      miss late is not.
+    </p>
+
+    <h2>Simulation: intercept a moving target</h2>
+    <p>
+      The example implements the quadratic and the iterative predictor, compares them, then flies a
+      rocket to the predicted point and reports miss distance. It also solves a small Lambert problem
+      for an exo-atmospheric transfer.
+    </p>
+    <pre><code>uv run python learn/examples/07_intercept_lambert.py</code></pre>
+    <figure>
+      <img src="assets/plots/intercept_point.svg" alt="Predicted intercept point iterating over time">
+      <figcaption>Successive predicted intercept points converge to the meeting point. The target is not where it is now; it is where it will be.</figcaption>
+    </figure>
+
+    <h2>Exercise 7 &mdash; solve the triangle</h2>
+    <ol>
+      <li>Derive the quadratic for \(t_{go}\) symbolically and implement it.</li>
+      <li>Compare the quadratic root with the iterative predictor. When do they differ?</li>
+      <li>Increase target speed until no positive intercept time exists. Explain the condition.</li>
+      <li>Solve a Lambert problem for a 90&deg; transfer and verify the terminal velocity with a propagation step.</li>
+    </ol>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>What does the intercept point solve?</summary>
+        <p>The meeting condition: rocket travel time equals target travel time to the same point.</p>
+      </details>
+      <details>
+        <summary>When does no intercept solution exist?</summary>
+        <p>When the target moves faster than the rocket can close, so the quadratic has no positive real root.</p>
+      </details>
+      <details>
+        <summary>What does Lambert's problem give you?</summary>
+        <p>The conic and terminal velocities connecting two positions in a specified time under a central gravitational field.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

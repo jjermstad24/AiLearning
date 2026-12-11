@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Controls Lab — From PID to Satellite Attitude Control</title>
+  <meta name="description" content="A self-paced, hands-on control systems course built around the Python control library and a satellite attitude control project.">
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body>
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <section class="index-hero">
+      <div class="eyebrow">Controls Lab &middot; Self-paced</div>
+      <h1>From PID to a satellite<br>attitude controller</h1>
+      <p class="lede">
+        A hands-on path back into control systems. Refresh the math, build intuition for feedback,
+        derive equations of motion, design a controller, fuse noisy sensors with a Kalman filter,
+        then detumble a deployed satellite and track a non-cooperative object — all in Python with
+        the <code>control</code> library.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="00-setup.html">Start with setup &rarr;</a>
+        <a class="btn" href="#roadmap">See the full roadmap</a>
+      </div>
+      <div class="progress-big">
+        <div class="pct"><span data-progress-pct>0%</span><br><small>complete</small></div>
+        <div class="pinfo">
+          <span data-progress-count>0 of 12 modules complete</span>
+          <div class="progress-track"><div class="progress-fill"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2 style="margin-top:0">How this lab works</h2>
+      <div class="card">
+        <ul>
+          <li><strong>Read</strong> the short concept pages. Math is rendered inline; every equation is there to be used, not memorized.</li>
+          <li><strong>Run</strong> the matching script in <code>learn/examples/</code> with <code>uv run python learn/examples/&hellip;</code>.</li>
+          <li><strong>Do</strong> the exercises. The early ones are guided; the capstone is <em>yours</em> to code from a skeleton.</li>
+          <li><strong>Mark</strong> a module complete at the top right. Progress is stored in your browser.</li>
+        </ul>
+        <p style="margin-bottom:0">
+          Everything uses <strong>Python</strong> and the <strong><code>control</code></strong> library
+          (<code>ct.tf</code>, <code>ct.ss</code>, <code>ct.feedback</code>, <code>ct.step_response</code>,
+          <code>ct.lqr</code>&hellip;). No MATLAB required.
+        </p>
+      </div>
+    </section>
+
+    <section id="roadmap">
+      <!-- roadmap injected by assets/app.js -->
+    </section>
+
+    <section>
+      <h2>Your running example: a 3-axis satellite</h2>
+      <p class="lead-in">
+        Every modeling and design module feeds the same capstone: an attitude determination and
+        control system (ADCS) for a small satellite.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Piece</th><th>What you will model</th><th>Where it appears</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Plant</td><td>Rigid-body attitude dynamics driven by reaction wheels</td><td>05, 06, 10</td></tr>
+            <tr><td>Controller</td><td>PID first, then LQR; detumble, acquire and LOS-tracking modes</td><td>03, 04, 08, 10</td></tr>
+            <tr><td>Sensors</td><td>Rate gyro, star tracker, sun sensor, and a bearing-only camera</td><td>09, 10</td></tr>
+            <tr><td>Estimator</td><td>EKF for attitude and gyro bias; camera bearing for pointing</td><td>09, 10</td></tr>
+            <tr><td>Mission modes</td><td>Deploy &rarr; detumble &rarr; acquire &rarr; track a non-cooperative object</td><td>10</td></tr>
+            <tr><td>Disturbances</td><td>Gravity gradient, solar radiation pressure, wheel friction</td><td>10</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout tip">
+        <span class="callout-title">Why satellites</span>
+        <p>
+          They are a perfect controls sandbox: the dynamics are clean enough to derive by hand,
+          the sensors are genuinely noisy, the actuators are rate-limited, and the whole thing
+          is a real navigation problem. The same skills transfer to rockets, drones and robotics.
+        </p>
+      </div>
+    </section>
+
+    <section>
+      <h2>A workable weekly rhythm</h2>
+      <p class="lead-in">The plan is sized for roughly 2&ndash;3 focused hours per week.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Session</th><th>Time</th><th>What to do</th></tr></thead>
+          <tbody>
+            <tr><td>Read</td><td>45 min</td><td>Work through the module page and re-derive one equation on paper.</td></tr>
+            <tr><td>Build</td><td>60&ndash;90 min</td><td>Run the example, then change one parameter and predict what happens before re-running.</td></tr>
+            <tr><td>Reflect</td><td>15 min</td><td>Write two sentences in a log: what surprised you, what is still fuzzy.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout">
+        <span class="callout-title">A note on the original README</span>
+        <p>
+          This site follows the satellite track you picked. The model-rocket idea from
+          <code>README.md</code> is still a great sequel &mdash; most of the same EOM, PID and
+          estimation skills transfer directly.
+        </p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Prerequisites</h2>
+      <ul>
+        <li>Basic Python: functions, arrays, plotting. Module 00 covers the rest.</li>
+        <li>Calculus and a little linear algebra. Module 01 refreshes what you need.</li>
+        <li>No previous <code>control</code> library experience required.</li>
+      </ul>
+      <p>
+        Ready? Open <a href="00-setup.html">00 &middot; Setup &amp; Tooling</a>.
+      </p>
+    </section>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

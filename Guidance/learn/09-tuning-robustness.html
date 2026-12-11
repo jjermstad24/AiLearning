@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>09 · Tuning, Robustness &amp; Monte Carlo — Guidance Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="09">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Terminal</div>
+      <h1>Tuning, Robustness &amp; Monte Carlo</h1>
+      <p class="lede">
+        One good run proves nothing. Guidance is tuned against a distribution of conditions and judged
+        by how rarely it misses. This module turns dispersion, saturation and sensor noise into a
+        number you can design to.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~3 hours</span>
+        <span class="chip">Monte Carlo</span>
+        <span class="chip">Miss statistics</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>List the main dispersion sources in a guided rocket.</li>
+      <li>Run a Monte Carlo and summarize miss distance with mean and percentiles.</li>
+      <li>See how actuator saturation and lag change the optimal navigation constant.</li>
+      <li>Tune a law for robustness, not for a single lucky trajectory.</li>
+    </ol>
+
+    <h2>Where dispersion comes from</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Source</th><th>Typical model</th><th>Effect</th></tr></thead>
+        <tbody>
+          <tr><td>Launch attitude</td><td>Gaussian heading and elevation error</td><td>Initial LOS geometry</td></tr>
+          <tr><td>Thrust and mass</td><td>Percent variation</td><td>Speed and time-to-go</td></tr>
+          <tr><td>Wind</td><td>Constant plus gust</td><td>Cross-track drift</td></tr>
+          <tr><td>Seeker noise</td><td>Gaussian bearing noise</td><td>LOS-rate estimation error</td></tr>
+          <tr><td>Autopilot lag</td><td>First-order time constant</td><td>Effective gain loss</td></tr>
+          <tr><td>Target maneuver</td><td>Random onset and magnitude</td><td>Endgame miss</td></tr>
+          <tr><td>Actuator limits</td><td>Saturation and rate limit</td><td>Command clipping, phase lag</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>What to measure</h2>
+    <p>
+      Run \(M\) trials and record the closest-approach distance \(m_i\). Report:
+    </p>
+    \[
+      \bar m = \frac{1}{M}\sum_i m_i,
+      \qquad
+      m_{95} = \text{95th percentile},
+      \qquad
+      P(m &lt; m_{\text{spec}}) = \frac{\#\{m_i &lt; m_{\text{spec}}\}}{M}.
+    \]
+    <p>
+      The mean is a poor summary because miss distributions are skewed: most runs are small, a few
+      are catastrophic. Design to the 95th percentile or the probability of kill, not the average.
+    </p>
+    <div class="callout tip">
+      <span class="callout-title">How many runs?</span>
+      <p>
+        To estimate a 95th percentile with reasonable confidence you need at least a few hundred
+        runs. To estimate \(P(\text{miss}) \approx 1\%\), you need thousands. Start with 200 for
+        tuning and save the big sweep for the end.
+      </p>
+    </div>
+
+    <h2>Saturation and gain scheduling</h2>
+    <p>
+      PN commands \(a = N V_c \dot\lambda\), and \(V_c\) grows near intercept. The product can exceed
+      the airframe limit even when \(\dot\lambda\) is modest. Two fixes:
+    </p>
+    <ul>
+      <li><strong>Clip</strong> the command to \(a_{\max}\) and accept that the loop goes open near
+        the end.</li>
+      <li><strong>Schedule</strong> \(N\) down as \(t_{go}\) shrinks, trading terminal accuracy for
+        stability.</li>
+    </ul>
+    <p>
+      A useful compromise is a rate-limited command: limit \(\dot a_{\text{cmd}}\) rather than
+      \(a_{\text{cmd}}\), so the fins are not slammed from stop to stop.
+    </p>
+
+    <h2>The tuning loop</h2>
+    <ol>
+      <li>Fix a scenario set and a metric (e.g. 95th-percentile miss).</li>
+      <li>Pick a baseline law and parameter (PN with \(N=3\)).</li>
+      <li>Run the Monte Carlo; record the metric.</li>
+      <li>Change <em>one</em> parameter; re-run; keep only if the metric improves.</li>
+      <li>Stress the winner: worst-case wind, max target maneuver, sensor dropout.</li>
+    </ol>
+    <div class="callout warn">
+      <span class="callout-title">Beware overfitting the Monte Carlo</span>
+      <p>
+        If you tune against the same random draws you evaluate on, you will fool yourself. Hold out a
+        separate seed or scenario set for the final check.
+      </p>
+    </div>
+
+    <h2>Simulation: a dispersion study</h2>
+    <p>
+      The example runs 300 trials with launch errors, wind, seeker noise and a maneuvering target.
+      It compares \(N=2,3,4,5\) and plots the miss-distance distribution for each.
+    </p>
+    <pre><code>uv run python learn/examples/09_monte_carlo.py</code></pre>
+    <figure>
+      <img src="assets/plots/monte_carlo_miss.svg" alt="Monte Carlo miss-distance distributions">
+      <figcaption>Miss-distance distributions for several navigation constants. The best mean and the best tail are not always the same \(N\).</figcaption>
+    </figure>
+
+    <h2>Exercise 9 &mdash; design to the tail</h2>
+    <ol>
+      <li>Which \(N\) minimizes the 95th-percentile miss? Does it match the mean-minimizing \(N\)?</li>
+      <li>Add a 20 m/s wind gust and re-rank the laws.</li>
+      <li>Clip acceleration at 15 g. How much does the best law degrade?</li>
+      <li>Run a holdout set with a different seed and confirm your chosen \(N\).</li>
+    </ol>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>Why not optimize the mean miss?</summary>
+        <p>Because the miss distribution is skewed; a low mean can hide a dangerous tail of large misses.</p>
+      </details>
+      <details>
+        <summary>Why can high \(N\) perform worse than moderate \(N\)?</summary>
+        <p>It amplifies sensor noise and demands more acceleration, so saturation and lag erode the theoretical benefit.</p>
+      </details>
+      <details>
+        <summary>What is a holdout set for?</summary>
+        <p>To check that tuning generalizes instead of fitting the specific random draws used during optimization.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

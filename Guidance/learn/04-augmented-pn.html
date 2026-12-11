@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>04 · Augmented PN &amp; Variants — Guidance Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="04">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Guidance Laws</div>
+      <h1>Augmented PN &amp; Variants</h1>
+      <p class="lede">
+        Plain PN assumes a non-maneuvering target and an autopilot that reacts instantly. Neither is
+        true. Augmented PN adds a feed-forward term for target acceleration; gravity bias and lag
+        compensation handle the rest.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~2.5 hours</span>
+        <span class="chip">Maneuvering targets</span>
+        <span class="chip">Lag compensation</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Write the augmented PN law and explain the feed-forward term.</li>
+      <li>Predict how a target maneuver degrades plain PN.</li>
+      <li>Compensate for gravity and for autopilot lag.</li>
+      <li>Choose between PN variants for a given seeker and airframe.</li>
+    </ol>
+
+    <h2>Why plain PN struggles</h2>
+    <p>
+      PN only reacts to LOS rotation. A target that accelerates perpendicular to the LOS creates new
+      rotation that PN must chase with a one-step delay. The steady-state miss grows with target
+      acceleration \(a_T\) roughly as
+    </p>
+    \[
+      m \approx \frac{a_T t_{go}^2}{2} \cdot \frac{N-2}{N-1},
+    \]
+    <p>
+      which is why a modest maneuver near the endgame can be decisive. The fix is to tell the law
+      about the maneuver instead of waiting to observe it.
+    </p>
+
+    <h2>Augmented proportional navigation</h2>
+    <p>
+      Augmented PN (APN) adds half of the target's estimated perpendicular acceleration to the
+      command:
+    </p>
+    \[
+      \mathbf{a}_{\text{cmd}} = N V_c \dot\lambda\,\hat{\mathbf n} + \frac{N}{2}\,\mathbf{a}_{T\perp}.
+    \]
+    <p>
+      The factor \(1/2\) comes from the \(t_{go}^2/2\) displacement produced by a constant
+      acceleration. With perfect knowledge of \(\mathbf a_T\), APN nulls the steady-state miss for a
+      constantly maneuvering target. In practice \(\mathbf a_T\) is estimated from seeker angle
+      history or from a target tracking filter.
+    </p>
+    <div class="callout warn">
+      <span class="callout-title">Feed-forward is not free</span>
+      <p>
+        A noisy target-acceleration estimate injects noise directly into the command. Most flight
+        implementations low-pass the estimate and accept a small residual miss rather than chase
+        every wiggle.
+      </p>
+    </div>
+
+    <h2>Gravity bias</h2>
+    <p>
+      A rocket in the atmosphere is always accelerating downward. If the guidance law does not know
+      this, the autopilot spends its authority canceling gravity instead of steering. Add the
+      gravity vector to the command, or command load factor rather than inertial acceleration:
+    </p>
+    \[
+      \mathbf{a}_{\text{cmd}} = \mathbf{a}_{\text{PN}} - \mathbf{g}.
+    \]
+    <p>
+      In a vertical plane this is often written as a bias on the commanded flight-path angle rate.
+    </p>
+
+    <h2>Autopilot lag</h2>
+    <p>
+      Real fins do not produce the commanded acceleration instantly. Model the loop from command to
+      achieved acceleration as a first-order lag with time constant \(\tau_a\):
+    </p>
+    \[
+      \dot{\mathbf{a}} = \frac{1}{\tau_a}\left(\mathbf{a}_{\text{cmd}} - \mathbf{a}\right).
+    \]
+    <p>
+      PN is robust to moderate lag, but the effective navigation ratio drops. A common fix is to
+      lead the LOS rate with a washout or to command the rate the autopilot will need one lag-time
+      ahead. Module 09 measures the cost directly.
+    </p>
+
+    <h2>Variant cheat sheet</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Law</th><th>Command</th><th>Best for</th></tr></thead>
+        <tbody>
+          <tr><td>PPN</td><td>\(N V_c \dot\lambda\) perpendicular to velocity</td><td>Simple airframes, bearing-only seekers</td></tr>
+          <tr><td>TPN</td><td>\(N V_c \dot\lambda\) perpendicular to LOS</td><td>General homing, crossing targets</td></tr>
+          <tr><td>APN</td><td>TPN \(+ \frac{N}{2}a_{T\perp}\)</td><td>Maneuvering targets with track quality</td></tr>
+          <tr><td>RTPN</td><td>TPN with reduced gain near intercept</td><td>Noisy seekers, actuator saturation</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Simulation: PN versus APN</h2>
+    <p>
+      The example flies a target that pulls a hard turn for 2 s in midcourse. A conservative
+      plain PN misses; APN, given the true maneuver, holds the collision course.
+    </p>
+    <pre><code>uv run python learn/examples/04_augmented_pn.py</code></pre>
+    <figure>
+      <img src="assets/plots/pn_vs_apn.svg" alt="PN versus APN against a maneuvering target">
+      <figcaption>Plain PN lags a maneuvering target; APN feeds the maneuver forward and holds the collision course.</figcaption>
+    </figure>
+
+    <h2>Exercise 4 &mdash; add the real world</h2>
+    <ol>
+      <li>Estimate \(a_T\) by differentiating seeker measurements instead of using truth. How much does APN degrade?</li>
+      <li>Add a 0.15 s autopilot lag. Which variant is most sensitive?</li>
+      <li>Add gravity to a vertical engagement and show the uncorrected miss.</li>
+      <li>Find the target acceleration at which plain PN with \(N=4\) misses by more than 5 m.</li>
+    </ol>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>What does the \(N/2\) term in APN represent?</summary>
+        <p>The feed-forward acceleration needed to cancel the displacement a constant target maneuver produces over the remaining time-to-go.</p>
+      </details>
+      <details>
+        <summary>Why add gravity to the command?</summary>
+        <p>So the autopilot's authority goes into steering rather than fighting a known, predictable acceleration.</p>
+      </details>
+      <details>
+        <summary>What is the practical risk of APN?</summary>
+        <p>Noisy target-acceleration estimates create command noise; real implementations filter the feed-forward term.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>10 · Satellite ADCS Capstone — Controls Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="10">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Capstone</div>
+      <h1>Satellite ADCS Capstone</h1>
+      <p class="lede">
+        A multi-stage mission: separate from a host spacecraft, detumble, acquire attitude, then
+        point a payload boresight at a non-cooperative object and track it. Plant, mode manager,
+        controller, estimator and Monte Carlo validation &mdash; built by you.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~10+ hours</span>
+        <span class="chip">deploy</span>
+        <span class="chip">detumble</span>
+        <span class="chip">LOS tracking</span>
+        <span class="chip">EKF</span>
+      </div>
+    </div>
+
+    <div class="callout tip">
+      <span class="callout-title">How to use this page</span>
+      <p>
+        This is a brief and a rubric, not a tutorial with the answers. Start from
+        <code>learn/examples/08_project_starter.py</code>, fill in the TODOs, and return to these
+        acceptance criteria after each milestone. Ambiguity is expected; ask and we will pin the
+        design down together.
+      </p>
+    </div>
+
+    <h2>Mission profile</h2>
+    <p>
+      The spacecraft is deployed from a host vehicle with a residual tumble. It must stabilize
+      itself, then find and track a non-cooperative object using an onboard camera. There is no
+      beacon and no target ephemeris: the camera gives a bearing, and the star tracker gives absolute
+      attitude.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Phase</th><th>Window</th><th>Objective</th><th>Primary sensors / actuators</th></tr></thead>
+        <tbody>
+          <tr><td>0 &mdash; Deployment</td><td>0&ndash;60 s</td><td>Separate safely, log rates, stay power-positive</td><td>Gyro; no control (or minimal)</td></tr>
+          <tr><td>1 &mdash; Detumble</td><td>60&ndash;180 s</td><td>Null body rates to \(&lt;0.1^\circ/\mathrm{s}\)</td><td>Gyro; reaction wheels (magnetorquers optional)</td></tr>
+          <tr><td>2 &mdash; Acquisition</td><td>180&ndash;240 s</td><td>Establish attitude and slew boresight toward the target</td><td>Star tracker, sun sensor, camera; wheels</td></tr>
+          <tr><td>3 &mdash; Track</td><td>240 s onward</td><td>Hold the boresight on the target; reject disturbances</td><td>Camera + star tracker + gyro; wheels</td></tr>
+          <tr><td>4 &mdash; Safe / search</td><td>contingency</td><td>Target lost or attitude knowledge lost: sun-safe, then search</td><td>Sun sensor, star tracker; wheels</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Locked design decisions</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Decision</th><th>Choice</th><th>Implication</th></tr></thead>
+        <tbody>
+          <tr><td>Target</td><td>Non-cooperative object</td><td>No beacon or ephemeris; camera provides bearing only</td></tr>
+          <tr><td>Tracking definition</td><td>Point body/payload axis at target</td><td>Line-of-sight pointing; roll about the LOS is unconstrained</td></tr>
+          <tr><td>Timeline</td><td>60 s deploy, 120 s detumble, 60 s acquire, then track</td><td>Phases are driven by a mode manager, not one fixed controller</td></tr>
+          <tr><td>Orbit</td><td>500 km LEO (configurable)</td><td>Gravity-gradient and magnetic disturbances are meaningful</td></tr>
+          <tr><td>Actuators</td><td>3 orthogonal reaction wheels</td><td>Torque and momentum limits are hard constraints</td></tr>
+          <tr><td>Sensors</td><td>Gyro + star tracker + sun sensor + camera</td><td>Absolute attitude from star tracker; relative bearing from camera</td></tr>
+          <tr><td>Attitude error metric</td><td>LOS angle error</td><td>Tracking is judged on boresight error, not full attitude</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Phase-specific requirements</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Phase</th><th>Requirement</th><th>Target</th><th>How it is judged</th></tr></thead>
+        <tbody>
+          <tr><td>Deployment</td><td>Initial body rate</td><td>up to \(5^\circ/\mathrm{s}\) per axis</td><td>Initial condition in Monte Carlo</td></tr>
+          <tr><td>Detumble</td><td>Rate after 120 s</td><td>\(\le 0.1^\circ/\mathrm{s}\)</td><td>Norm of body rate</td></tr>
+          <tr><td>Detumble</td><td>Momentum use</td><td>\(\le 0.05\ \mathrm{N\,m\,s}\)</td><td>Wheel state, no saturation lock</td></tr>
+          <tr><td>Acquisition</td><td>Target in camera FOV</td><td>within 60 s after detumble</td><td>Camera bearing valid</td></tr>
+          <tr><td>Acquisition</td><td>Slew rate</td><td>\(\le 2^\circ/\mathrm{s}\)</td><td>Body rate during slew</td></tr>
+          <tr><td>Track</td><td>LOS pointing error</td><td>\(\le 0.5^\circ\) (3&sigma;)</td><td>Angle between boresight and true bearing</td></tr>
+          <tr><td>Track</td><td>LOS rate error</td><td>\(\le 0.05^\circ/\mathrm{s}\)</td><td>Derivative of LOS error</td></tr>
+          <tr><td>Track</td><td>Target lost</td><td>recover within 10 s</td><td>Search / reacquire logic</td></tr>
+          <tr><td>Robustness</td><td>Inertia, delay, dropouts</td><td>\(\pm20\%\), 50 ms, 5 s star tracker gap</td><td>Perturbed Monte Carlo</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>System architecture</h2>
+    <p>Build the simulation as explicit blocks, with a mode manager supervising the controllers:</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Block</th><th>Inputs</th><th>Outputs</th><th>Rate</th></tr></thead>
+        <tbody>
+          <tr><td>Nonlinear plant + wheels</td><td>Wheel torques, disturbances</td><td>Quaternion, body rate, wheel rates</td><td>100&ndash;1000 Hz</td></tr>
+          <tr><td>Gyro</td><td>True body rate</td><td>Noisy rate + bias</td><td>100 Hz</td></tr>
+          <tr><td>Star tracker</td><td>True attitude</td><td>Noisy absolute attitude</td><td>1&ndash;5 Hz</td></tr>
+          <tr><td>Sun sensor</td><td>True attitude</td><td>Sun vector in body frame</td><td>10 Hz</td></tr>
+          <tr><td>Camera / target provider</td><td>True target geometry</td><td>Bearing to target in body frame, confidence</td><td>5 Hz</td></tr>
+          <tr><td>Estimator</td><td>Gyro, star tracker, sun sensor</td><td>Attitude and gyro-bias estimate</td><td>100 Hz predict, update on measurements</td></tr>
+          <tr><td>Mode manager</td><td>Attitude knowledge, rates, target bearing, timers</td><td>Active mode and setpoints</td><td>Controller rate</td></tr>
+          <tr><td>Controller</td><td>Mode, attitude/rate estimate, target bearing</td><td>Desired body torque</td><td>50&ndash;100 Hz</td></tr>
+          <tr><td>Allocator</td><td>Desired body torque</td><td>Saturated wheel torques</td><td>50&ndash;100 Hz</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Plant model</h2>
+    <p>Use the rigid-body Euler equation with wheel momentum:</p>
+    \[ J\dot{\omega} + \omega\times\left(J\omega + h_w\right) = u + \tau_d, \]
+    <p>with \(u=-W\tau_w\), wheel momentum \(h_w=\sum_i w_i J_{w,i}\Omega_i\), and \(J_{w,i}\dot\Omega_i=\tau_{w,i}\). Attitude kinematics use the quaternion</p>
+    \[ \dot{q} = \tfrac{1}{2}\,q \otimes \begin{bmatrix}0\\ \omega\end{bmatrix}, \]
+    <p>renormalized every step. Deployment supplies a random initial rate up to \(5^\circ/\mathrm{s}\) per axis.</p>
+
+    <h3>Disturbances</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Disturbance</th><th>Model sketch</th></tr></thead>
+        <tbody>
+          <tr><td>Gravity gradient</td><td>\(\tau_{gg} = \dfrac{3\mu}{R^3}\,\hat{r}\times(J\hat{r})\)</td></tr>
+          <tr><td>Solar radiation pressure</td><td>\(\tau_{srp} = r_{cp}\times F_{srp}\)</td></tr>
+          <tr><td>Residual magnetic dipole</td><td>\(\tau_m = m\times B\)</td></tr>
+          <tr><td>Wheel friction / imbalance</td><td>Small bias torque plus rate-dependent drag</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Target geometry and non-cooperative tracking</h2>
+    <p>
+      The camera measures a unit bearing vector \(b\) to the target, expressed in the body frame:
+    </p>
+    \[ b = \frac{R_{bi}\,(r_t-r_s)}{\|r_t-r_s\|} + n_b, \]
+    <p>
+      where \(r_t-r_s\) is the line of sight in the inertial frame, \(R_{bi}\) rotates inertial
+      vectors into the body frame, and \(n_b\) is camera noise. With payload boresight \(z_b\), the
+      pointing error is
+    </p>
+    \[ e_{los} = b \times z_b \quad\approx\quad \theta_{los}\,\hat{n}, \qquad \theta_{los}\approx\|e_{los}\|. \]
+    <p>
+      The track controller drives \(e_{los}\) and its rate to zero. Roll about the line of sight is
+      free, so impose a secondary objective (for example, keep the solar panel near the sun, or
+      minimize the slew from the acquired attitude).
+    </p>
+    <div class="callout warn">
+      <span class="callout-title">What "non-cooperative" changes</span>
+      <ul>
+        <li><strong>Bearing only.</strong> The camera gives direction, not range. Pointing needs only the bearing, so that is the primary scope.</li>
+        <li><strong>Range is weakly observable.</strong> Without maneuvers or known target size, range and range rate are hard to estimate. Do not pretend otherwise; document it.</li>
+        <li><strong>Detection is imperfect.</strong> Include false detections, dropouts and a confidence flag. The mode manager must handle target loss.</li>
+        <li><strong>No target attitude knowledge.</strong> We track the line of sight, not the target's orientation.</li>
+      </ul>
+    </div>
+
+    <h2>Mode manager</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>From</th><th>To</th><th>Guard</th><th>Action</th></tr></thead>
+        <tbody>
+          <tr><td>DEPLOY</td><td>DETUMBLE</td><td>\(t \ge 60\) s</td><td>Enable rate-damping controller</td></tr>
+          <tr><td>DETUMBLE</td><td>ACQUIRE</td><td>\(\|\omega\| \le 0.1^\circ/\mathrm{s}\) for 5 s and star tracker valid</td><td>Load attitude estimate; begin slew</td></tr>
+          <tr><td>ACQUIRE</td><td>TRACK</td><td>bearing valid and \(\theta_{los} \le 2^\circ\)</td><td>Switch to LOS tracking</td></tr>
+          <tr><td>TRACK</td><td>ACQUIRE</td><td>target lost for 2 s</td><td>Reacquire / hold last attitude</td></tr>
+          <tr><td>TRACK</td><td>SEARCH</td><td>target lost for 10 s</td><td>Scan pattern, broaden camera search</td></tr>
+          <tr><td>Any</td><td>SAFE</td><td>attitude knowledge lost or power fault</td><td>Sun-safe attitude, wheels idle</td></tr>
+          <tr><td>SAFE</td><td>ACQUIRE</td><td>sensors recovered and power nominal</td><td>Rebuild attitude estimate</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Implement the manager as an explicit finite-state machine with timers and hysteresis. Log every transition with a timestamp; most debugging happens at the boundaries.</p>
+
+    <h2>Controller design by phase</h2>
+    <h3>Detumble</h3>
+    <p>Use rate feedback on the gyro estimate:</p>
+    \[ u = -K_d\,\hat{\omega}. \]
+    <p>
+      This drains rotational energy until the rate is small. If wheels approach their momentum limit,
+      desaturate with magnetorquers (or simply demonstrate the limit in simulation). A B-dot law
+      \(m=-k\dot{B}\) is the classic magnetic alternative if you model magnetorquers.
+    </p>
+
+    <h3>Acquire</h3>
+    <p>
+      Once attitude is known, build a desired attitude that aligns the boresight with the last known
+      target bearing and use a quaternion-error PD/LQR controller:
+    </p>
+    \[ q_e = q^{-1}\otimes q_{cmd}, \qquad u = -K_p\,\mathrm{sgn}(q_{e0})\,q_{ev} - K_d\,\omega_e. \]
+    <p>Respect the slew-rate limit and keep the camera FOV in mind as the target enters the field of view.</p>
+
+    <h3>Track</h3>
+    <p>
+      With a valid bearing, track the LOS directly. A simple law is proportional plus rate damping:
+    </p>
+    \[ u = -K_{los}\,e_{los} - K_d\,\omega + u_{ff}, \]
+    <p>
+      where \(z_b\times e_{los}\) (or an equivalent cross-product form) maps the pointing error to
+      torque axes, and \(u_{ff}\) is optional feedforward if you can estimate the target's LOS rate.
+      A measured bearing rate can provide a feedforward term, but check signs carefully.
+    </p>
+    <p>
+      For a more modern design, linearize about the current attitude and use LQR on the
+      attitude/rate error state, then add the LOS error as the reference. Either way, saturate and
+      allocate to the wheels.
+    </p>
+
+    <h2>Estimator design</h2>
+    <ol>
+      <li><strong>Gyro propagation.</strong> Integrate the quaternion with \(\omega_m-b\).</li>
+      <li><strong>Bias state.</strong> Estimate the gyro bias \(b\) so propagation does not drift.</li>
+      <li><strong>Absolute updates.</strong> Star tracker attitude and sun vector correct the attitude.</li>
+      <li><strong>Camera is not an attitude sensor.</strong> Use the bearing for the tracking error, not to update absolute attitude directly. It can update a relative-state filter if you build one.</li>
+      <li><strong>Consistency.</strong> Check innovations and NIS. Overconfident filters pass nominal runs and fail Monte Carlo.</li>
+    </ol>
+
+    <h2>Simulation loop</h2>
+    <pre><code>for k in range(n_steps):
+    t = k * dt
+
+    # 1. measurements at their own rates
+    gyro = sensor_gyro(omega_true, bias_true)
+    star = sensor_star(q_true) if star_ready(t) else None
+    sun  = sensor_sun(q_true) if sun_ready(t) else None
+    cam  = sensor_camera(q_true, target_true) if camera_ready(t) else None
+
+    # 2. estimator
+    q_hat, b_hat, P = estimator.predict(q_hat, b_hat, P, gyro, dt)
+    if star is not None:
+        q_hat, b_hat, P = estimator.update_star(q_hat, b_hat, P, star)
+    if sun is not None:
+        q_hat, b_hat, P = estimator.update_sun(q_hat, b_hat, P, sun)
+
+    # 3. mode manager
+    mode = mode_manager(t, mode, q_hat, omega_hat, cam, P)
+
+    # 4. controller by mode
+    if mode is Mode.DETUMBLE:
+        tau_des = -Kd_rate @ omega_hat
+    elif mode is Mode.ACQUIRE:
+        tau_des = acquire_control(q_hat, omega_hat, q_cmd)
+    elif mode is Mode.TRACK:
+        tau_des = track_control(cam.bearing, omega_hat, q_hat)
+    else:
+        tau_des = safe_control(q_hat, omega_hat)
+
+    # 5. allocate and saturate wheel torques
+    tau_wheel = np.linalg.pinv(W) @ (-tau_des)
+    tau_wheel = np.clip(tau_wheel, -tau_max, tau_max)
+
+    # 6. disturbances + nonlinear plant integration
+    tau_dist = disturbances(t, q_true, omega_true, wheel_rates)
+    q_true, omega_true, wheel_rates = plant_step(
+        q_true, omega_true, wheel_rates, tau_wheel, tau_dist, dt)
+
+    # 7. log mode, truth, estimates, commands, covariance
+    log(k, mode, q_true, omega_true, q_hat, b_hat, tau_des, tau_wheel, cam, P)</code></pre>
+
+    <h2>Milestones</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Milestone</th><th>Deliverable</th><th>Pass condition</th></tr></thead>
+        <tbody>
+          <tr><td>M1 &mdash; Skeleton</td><td>Config, one-axis model, mode enum, integrator, logging</td><td>One-axis step matches module 05</td></tr>
+          <tr><td>M2 &mdash; 3-axis plant</td><td>Quaternion kinematics, wheels, disturbances, deployment rates</td><td>Free rotation conserves energy/momentum to integration tolerance</td></tr>
+          <tr><td>M3 &mdash; Detumble</td><td>Rate-damping controller, wheel limits, transition guard</td><td>Rate drops below \(0.1^\circ/\mathrm{s}\) within 120 s</td></tr>
+          <tr><td>M4 &mdash; Estimator</td><td>EKF with gyro bias, star tracker and sun updates</td><td>Attitude estimate error \(\le 0.1^\circ\) and consistent</td></tr>
+          <tr><td>M5 &mdash; Acquire + track</td><td>Camera model, mode manager, LOS controller, allocation</td><td>Target acquired in 60 s; LOS error \(\le0.5^\circ\) in noise-free sim</td></tr>
+          <tr><td>M6 &mdash; Robustness</td><td>Monte Carlo, dropouts, perturbations, report</td><td>95th-percentile pointing meets spec under perturbations</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Validation checklist</h2>
+    <ul>
+      <li>Detumble from a \(5^\circ/\mathrm{s}\) tumble, with wheel momentum logged and limits respected.</li>
+      <li>Mode transitions logged with timestamps; no chatter at boundaries.</li>
+      <li>Acquisition completes within 60 s, with slew rate \(\le 2^\circ/\mathrm{s}\).</li>
+      <li>Tracking error and LOS rate computed from truth, not from the estimate.</li>
+      <li>Target-loss scenarios: 2 s (reacquire), 10 s (search), and false detection rejection.</li>
+      <li>Estimator consistency: innovation mean near zero, NIS within bounds.</li>
+      <li>Monte Carlo at least 100 runs with random initial rates, sensor noise and inertia.</li>
+      <li>Perturbations: inertia \(\pm20\%\), 50 ms latency, 5 s star-tracker dropout.</li>
+      <li>One-page report: architecture, mode diagram, gains, results table, plots, failure modes.</li>
+    </ul>
+
+    <h2>Rubric</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Area</th><th>Weight</th><th>What earns full credit</th></tr></thead>
+        <tbody>
+          <tr><td>Modeling</td><td>15%</td><td>Correct nonlinear plant, wheels, disturbances, deployment rates</td></tr>
+          <tr><td>Mode architecture</td><td>15%</td><td>Clean FSM with guards, hysteresis, logging and contingency behavior</td></tr>
+          <tr><td>Detumble + acquire</td><td>20%</td><td>Meets rate and slew specs with saturation handled</td></tr>
+          <tr><td>Tracking</td><td>20%</td><td>Boresight stays on target under noise and disturbances</td></tr>
+          <tr><td>Estimation</td><td>20%</td><td>Working EKF with bias estimation and demonstrated consistency</td></tr>
+          <tr><td>Robustness + report</td><td>10%</td><td>Monte Carlo, dropouts, honest discussion of failure modes</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Start here</h2>
+    <p>The starter now includes the mode enum and mission timings. The physics, estimator and controllers are yours to fill in.</p>
+    <pre><code>uv run python learn/examples/08_project_starter.py</code></pre>
+    <div class="callout warn">
+      <span class="callout-title">Design decisions already locked</span>
+      <ul>
+        <li>Non-cooperative target, bearing-only camera.</li>
+        <li>Point a body/payload axis at the target; roll about the LOS is free.</li>
+        <li>60 s deploy, 120 s detumble, 60 s acquire, then track.</li>
+        <li>Three orthogonal reaction wheels, 500 km LEO baseline.</li>
+        <li>Sensors: gyro, star tracker, sun sensor, camera.</li>
+      </ul>
+      <p style="margin-bottom:0">Still open: exact target trajectory, camera FOV and noise, secondary attitude objective, and whether magnetorquers are modeled.</p>
+    </div>
+
+    <div class="callout check">
+      <span class="callout-title">You are done when</span>
+      <p>
+        Your simulation detumbles from a realistic tumble, acquires a non-cooperative target, and
+        holds the boresight on it through noise, saturation and dropouts &mdash; and you can defend
+        every mode transition, gain and covariance without looking at the code.
+      </p>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

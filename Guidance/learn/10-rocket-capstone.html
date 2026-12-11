@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>10 · Guided Rocket Capstone — Guidance Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="10">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Capstone</div>
+      <h1>Guided Rocket Capstone</h1>
+      <p class="lede">
+        Build the whole thing: a rocket that boosts, flies a midcourse path, acquires a moving target
+        and homes to a small miss. Everything from Modules 01&ndash;09 shows up here.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~10+ hours</span>
+        <span class="chip">Integration</span>
+        <span class="chip">Your code</span>
+      </div>
+    </div>
+
+    <h2>The mission</h2>
+    <div class="card">
+      <p>
+        A 2D guided rocket starts on a rail at the origin. It boosts for 1.5 s, flies a midcourse
+        through two waypoints, then a seeker acquires a target moving on a constant-velocity course
+        with one late maneuver. The run ends at closest approach.
+      </p>
+      <p style="margin-bottom:0">
+        Success: 95th-percentile miss below 5 m over 300 Monte Carlo trials, without exceeding the
+        acceleration limit or losing seeker lock before handoff.
+      </p>
+    </div>
+
+    <h2>What you will build</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Piece</th><th>Requirement</th><th>From module</th></tr></thead>
+        <tbody>
+          <tr><td>Frames</td><td>Inertial 2D, body heading, target frame</td><td>01</td></tr>
+          <tr><td>Relative state</td><td>Range, closing velocity, LOS angle and rate</td><td>01</td></tr>
+          <tr><td>Midcourse</td><td>Waypoint follower with cross-track error</td><td>05</td></tr>
+          <tr><td>Terminal law</td><td>PN or APN with a navigation constant you justify</td><td>03, 04</td></tr>
+          <tr><td>Autopilot</td><td>First-order lag and acceleration limit</td><td>04, 08</td></tr>
+          <tr><td>Seeker</td><td>Bearing noise, latency, FOV and blind range</td><td>08</td></tr>
+          <tr><td>Handoff</td><td>Range/seeker trigger with no large transient</td><td>05</td></tr>
+          <tr><td>Monte Carlo</td><td>Dispersion study and miss statistics</td><td>09</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Starter skeleton</h2>
+    <p>
+      <code>learn/examples/10_capstone_starter.py</code> provides the state container, the simulate
+      loop and the plotting, with the guidance, seeker and handoff logic left as TODOs. Read it, run
+      it, then fill the gaps one at a time.
+    </p>
+    <pre><code>uv run python learn/examples/10_capstone_starter.py</code></pre>
+
+    <h2>Suggested milestones</h2>
+    <ol class="objectives">
+      <li>Fly a point mass to a static target with a heading controller. No seeker yet.</li>
+      <li>Add a moving target and a predicted-intercept point; hit it open loop.</li>
+      <li>Replace targeting with PN and show a clean intercept.</li>
+      <li>Add the autopilot lag and the acceleration limit; re-tune \(N\).</li>
+      <li>Add the seeker model and the midcourse-to-terminal handoff.</li>
+      <li>Add the target maneuver and switch PN to APN if it earns its complexity.</li>
+      <li>Run 300 Monte Carlo trials and report mean, 95th percentile and worst case.</li>
+      <li>Write a two-page summary: law, gains, assumptions, failure modes.</li>
+    </ol>
+
+    <h2>Design questions to answer in your write-up</h2>
+    <ul>
+      <li>Why did you choose PN or APN? What did the other one cost?</li>
+      <li>How did you estimate \(\dot\lambda\), and how much noise did it inject?</li>
+      <li>Where does the acceleration command saturate, and what did you do about it?</li>
+      <li>What is your worst-case miss, and what drives it?</li>
+      <li>How would the design change if the seeker had half the field of view?</li>
+    </ul>
+
+    <div class="callout tip">
+      <span class="callout-title">Integrate with the other labs</span>
+      <p>
+        The <strong>Control</strong> capstone supplies an attitude autopilot; replace the first-order
+        lag with its output. The <strong>Navigation</strong> capstone supplies a noisy state estimate;
+        feed that instead of truth. That three-lab combination is a credible 6-DOF guided rocket.
+      </p>
+    </div>
+
+    <div class="callout check">
+      <span class="callout-title">Definition of done</span>
+      <p>You are finished when a fresh reader can run one command, reproduce your plots, and see that
+      the Monte Carlo meets the spec without hidden truth values leaking into the guidance loop.</p>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

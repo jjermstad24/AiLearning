@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>05 · GNSS &amp; Aiding — Navigation Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="05">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Sensors</div>
+      <h1>GNSS &amp; Aiding</h1>
+      <p class="lede">
+        GNSS is a timing system that pretends to be a positioning system. Once you see pseudoranges
+        and least squares, dilution of precision and outages stop being mysterious.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~3 hours</span>
+        <span class="chip">Pseudorange</span>
+        <span class="chip">Least squares</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Explain how pseudorange becomes a position fix.</li>
+      <li>Solve the nonlinear least-squares position problem.</li>
+      <li>Interpret dilution of precision (DOP).</li>
+      <li>Model GNSS noise, latency and outages for the fusion modules.</li>
+    </ol>
+
+    <h2>Pseudorange</h2>
+    <p>
+      A receiver measures the travel time of a signal from a satellite with a known position. Multiply
+      by the speed of light and you get a range &mdash; except the receiver clock is not perfect, so
+      the measurement includes a common clock bias \(c\,\delta t_r\):
+    </p>
+    \[
+      \rho_i = \|\mathbf r - \mathbf r_i\| + c\,\delta t_r + \varepsilon_i.
+    \]
+    <p>
+      With four or more satellites you can solve for three position components plus the clock bias.
+      That is why GNSS needs at least four satellites for a standalone fix.
+    </p>
+
+    <h2>Least-squares fix</h2>
+    <p>
+      Linearize each pseudorange about the current position estimate \(\hat{\mathbf r}\) and stack the
+      rows into a matrix \(H\):
+    </p>
+    \[
+      \delta\boldsymbol\rho = H
+      \begin{bmatrix}\delta\mathbf r\\ c\,\delta t_r\end{bmatrix} + \boldsymbol\varepsilon,
+      \qquad
+      H_i = \begin{bmatrix}-\hat{\mathbf u}_i^T & 1\end{bmatrix},
+    \]
+    <p>
+      where \(\hat{\mathbf u}_i\) is the unit vector from the receiver to satellite \(i\). The
+      least-squares correction is
+    </p>
+    \[
+      \delta\mathbf x = (H^T W H)^{-1} H^T W\,\delta\boldsymbol\rho.
+    \]
+    <p>
+      Iterate until the correction is small. The covariance of the fix is
+      \((H^T W H)^{-1}\) scaled by the measurement variance.
+    </p>
+
+    <h2>Dilution of precision</h2>
+    <p>
+      DOP summarizes the geometry. If all satellites are clustered in one part of the sky, small
+      range errors become large position errors:
+    </p>
+    \[
+      \sigma_{\text{position}} = \text{PDOP}\times\sigma_{\text{range}}.
+    \]
+    <p>
+      HDOP covers horizontal, VDOP vertical, PDOP position and GDOP includes time. Good geometry
+      means satellites spread across the sky.
+    </p>
+    <div class="callout tip">
+      <span class="callout-title">GNSS in a rocket</span>
+      <p>
+        A rocket sees a rapidly changing sky and suffers from high dynamics, antenna shading and
+        occasional jamming. Treat GNSS as an intermittent, correlated measurement with outliers, not
+        as truth. That framing is what makes Module 08 work.
+      </p>
+    </div>
+
+    <h2>Velocity and time</h2>
+    <p>
+      Doppler shifts give range rate, and differencing consecutive fixes gives velocity. Receiver
+      velocity is typically much more accurate than position. In a loosely coupled filter, GNSS
+      position and velocity are both useful measurements with different noise levels.
+    </p>
+
+    <h2>Differential and RTK</h2>
+    <ul>
+      <li><strong>DGPS:</strong> a reference station broadcasts corrections, removing common-mode
+        errors and improving accuracy to meters.</li>
+      <li><strong>RTK:</strong> carrier-phase ambiguity resolution gives centimeter accuracy with a
+        nearby base station.</li>
+      <li><strong>PPP:</strong> precise satellite products give decimeter accuracy globally without a
+        local base.</li>
+    </ul>
+
+    <h2>Simulation: solve a position fix</h2>
+    <p>
+      The example generates satellite positions and pseudoranges with noise and clock bias, solves
+      the least-squares fix, computes DOP, and compares good and poor geometries.
+    </p>
+    <pre><code>uv run python learn/examples/05_gnss.py</code></pre>
+    <figure>
+      <img src="assets/plots/gnss_dop.svg" alt="GNSS satellite geometry and dilution of precision">
+      <figcaption>Satellite geometry and the resulting position covariance. Clustered satellites produce a large error ellipse.</figcaption>
+    </figure>
+
+    <h2>Exercise 5 &mdash; fix it yourself</h2>
+    <ol>
+      <li>Implement the least-squares iteration from scratch and recover a known receiver position.</li>
+      <li>Compare GDOP for a well-spread sky versus a clustered sky.</li>
+      <li>Add a 10 m outlier and show how it corrupts an unweighted fix.</li>
+      <li>Drop to three satellites and explain why a standalone fix is no longer possible.</li>
+    </ol>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>Why four satellites for a standalone fix?</summary>
+        <p>Three unknowns for position plus one for the receiver clock bias.</p>
+      </details>
+      <details>
+        <summary>What does DOP mean?</summary>
+        <p>A geometry-only multiplier that converts range measurement error into position error.</p>
+      </details>
+      <details>
+        <summary>Why is GNSS velocity often better than GNSS position?</summary>
+        <p>Doppler measurements are precise and less affected by some common-mode errors.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

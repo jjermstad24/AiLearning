@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>03 · Sensors, Noise &amp; Calibration — Navigation Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="03">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Sensors</div>
+      <h1>Sensors, Noise &amp; Calibration</h1>
+      <p class="lede">
+        Every sensor lies in a specific way. Learn the vocabulary &mdash; bias, scale factor,
+        misalignment, random walk, white noise &mdash; and how to turn a datasheet into a simulation
+        model.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~3 hours</span>
+        <span class="chip">IMU</span>
+        <span class="chip">GNSS &middot; baro &middot; star tracker</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Write a realistic measurement model for an accelerometer, gyro and GNSS.</li>
+      <li>Distinguish bias, scale factor, misalignment and random walk.</li>
+      <li>Turn datasheet noise density into a discrete-time covariance.</li>
+      <li>Calibrate a sensor from static and turntable-style data.</li>
+    </ol>
+
+    <h2>The error vocabulary</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Error</th><th>What it is</th><th>How it behaves</th></tr></thead>
+        <tbody>
+          <tr><td>Bias</td><td>Constant offset</td><td>Integrates into growing position error</td></tr>
+          <tr><td>Scale factor</td><td>Gain error</td><td>Proportional to the true input</td></tr>
+          <tr><td>Misalignment</td><td>Axes not orthogonal</td><td>Cross-coupling between axes</td></tr>
+          <tr><td>Random walk</td><td>Bias that wanders</td><td>Variance grows with time</td></tr>
+          <tr><td>White noise</td><td>Independent sample noise</td><td>Averaged down at high rate</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>Inertial measurement model</h2>
+    <p>A compact model for an accelerometer triad is</p>
+    \[
+      \tilde{\mathbf f} = (I + S + M)\,C_b^n\,\mathbf f + \mathbf b_a + \mathbf n_a,
+    \]
+    <p>
+      with scale-factor matrix \(S\), misalignment \(M\), bias \(\mathbf b_a\) and white noise
+      \(\mathbf n_a\). The gyro has the same structure with angular rate. For most learning
+      simulations you can keep bias and white noise, then add scale factor when you want a specific
+      failure.
+    </p>
+
+    <h2>From datasheet to covariance</h2>
+    <p>
+      Datasheets quote noise density \(N\) in units like \(\text{m/s}^2/\sqrt{\text{Hz}}\). For a
+      sample interval \(\Delta t\), the equivalent discrete standard deviation is
+    </p>
+    \[
+      \sigma = N\sqrt{\frac{1}{\Delta t}},
+      \qquad
+      Q = \sigma^2 \Delta t = N^2.
+    \]
+    <p>
+      The bias random walk is quoted as a stability or in-run bias; its variance grows as
+      \(\sigma_b^2 = K^2 t\). Decide which of these your filter's \(Q\) represents, or the gain will
+      be wrong.
+    </p>
+
+    <h2>GNSS</h2>
+    <p>
+      A GNSS receiver gives position, velocity and time, with accuracy that depends on geometry. A
+      simple model is Gaussian position and velocity noise with correlation time, plus occasional
+      outliers and outages. We will treat GNSS as a position/velocity measurement in Module 05 and
+      fuse it in Module 08.
+    </p>
+
+    <h2>Barometer and star tracker</h2>
+    <ul>
+      <li><strong>Barometer:</strong> altitude from pressure, excellent short-term precision but
+        sensitive to weather and local pressure. Model as a biased, low-bandwidth height sensor.</li>
+      <li><strong>Star tracker:</strong> attitude from star patterns, very accurate but slow and
+        sensitive to Sun/moon exclusion angles. Model as a low-rate attitude measurement.</li>
+    </ul>
+
+    <h2>Calibration</h2>
+    <p>
+      The standard sequence for an IMU:
+    </p>
+    <ol>
+      <li><strong>Static test:</strong> average many samples to estimate bias; compute the
+        Allan deviation to see noise and stability.</li>
+      <li><strong>Six-face test:</strong> place each axis up and down to estimate scale factor and
+        bias.</li>
+      <li><strong>Rate test:</strong> spin at known rates to estimate gyro scale and misalignment.</li>
+      <li><strong>Temperature sweep:</strong> repeat across the operating range; fit bias versus
+        temperature.</li>
+    </ol>
+    <div class="callout tip">
+      <span class="callout-title">Allan deviation in one sentence</span>
+      <p>
+        Plot the standard deviation of averaged samples versus averaging time: it falls as white
+        noise, flattens at the bias-instability floor, then rises as bias random walk. The shape tells
+        you which noise model to use.
+      </p>
+    </div>
+
+    <h2>Simulation: sensor noise and calibration</h2>
+    <p>
+      The example generates stationary and moving IMU data with bias and noise, estimates the bias,
+      computes an Allan-deviation curve, and shows how averaging reduces white noise but not bias.
+    </p>
+    <pre><code>uv run python learn/examples/03_sensors.py</code></pre>
+    <figure>
+      <img src="assets/plots/allan_deviation.svg" alt="Allan deviation curve for a simulated gyro">
+      <figcaption>Simulated Allan deviation: white-noise slope, bias-instability floor and random-walk rise.</figcaption>
+    </figure>
+
+    <h2>Exercise 3 &mdash; model the lie</h2>
+    <ol>
+      <li>Add a 1% scale-factor error and measure its effect on a constant-rate test.</li>
+      <li>Estimate bias from 10 s of static data. How does the estimate improve with sample count?</li>
+      <li>Generate an Allan deviation for white noise and for random walk; identify the slopes.</li>
+      <li>Add GNSS outages and outliers; how should the filter know not to trust them?</li>
+    </ol>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>Why does bias hurt more than white noise?</summary>
+        <p>White noise averages down, while bias integrates coherently into velocity and position error.</p>
+      </details>
+      <details>
+        <summary>What does Allan deviation tell you?</summary>
+        <p>How sensor stability changes with averaging time, revealing white noise, bias instability and random walk.</p>
+      </details>
+      <details>
+        <summary>How do you turn noise density into a discrete covariance?</summary>
+        <p>Multiply by \(1/\sqrt{\Delta t}\) for the standard deviation, or use \(Q = N^2\) for the process noise of the integrated white noise.</p>
+      </details>
+    </div>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>

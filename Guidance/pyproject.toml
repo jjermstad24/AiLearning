@@ -1,0 +1,14 @@
+[project]
+name = "guidancelearning"
+version = "0.1.0"
+description = "Learning guidance systems for a guided rocket"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "control",
+    "numpy",
+    "scipy",
+    "matplotlib",
+    "sympy",
+    "ipykernel",
+]

@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>07 · Stability &amp; Frequency Response — Controls Lab</title>
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+  <script defer src="assets/app.js"></script>
+</head>
+<body data-module="07">
+  <header id="topbar"></header>
+  <aside id="sidebar"></aside>
+  <div id="overlay"></div>
+
+  <main class="content">
+    <div class="hero">
+      <div class="eyebrow">Design</div>
+      <h1>Stability &amp; Frequency Response</h1>
+      <p class="lede">
+        A controller that works on paper can still be fragile. Frequency response tells you how much
+        gain and delay you can add before the loop goes unstable &mdash; the difference between a
+        demo and a design.
+      </p>
+      <div class="meta-row">
+        <span class="chip accent">~2.5 hours</span>
+        <span class="chip">root locus</span>
+        <span class="chip">Bode</span>
+        <span class="chip">margins</span>
+      </div>
+    </div>
+
+    <h2>Learning objectives</h2>
+    <ol class="objectives">
+      <li>Write the closed-loop characteristic equation and check stability.</li>
+      <li>Sketch a root locus and explain what increasing gain does to the poles.</li>
+      <li>Read gain margin, phase margin and crossover frequencies from a Bode plot.</li>
+      <li>Use sensitivity to reason about disturbance rejection and noise.</li>
+    </ol>
+
+    <h2>1. Closed-loop stability</h2>
+    <p>For a loop transfer function \(L(s)=C(s)G(s)\) with unity negative feedback,</p>
+    \[ T(s)=\frac{L(s)}{1+L(s)}, \qquad S(s)=\frac{1}{1+L(s)}. \]
+    <p>
+      \(T\) is the complementary sensitivity (reference to output); \(S\) is the sensitivity
+      (disturbance and error to output). The closed-loop poles are the roots of the
+      <strong>characteristic equation</strong>
+    </p>
+    \[ 1+L(s)=0. \]
+    <p>
+      Stability requires all roots to lie in the open left half-plane. Routh&ndash;Hurwitz gives a
+      quick algebraic test for low-order polynomials; most of the time we just compute the roots.
+    </p>
+
+    <h2>2. Root locus</h2>
+    <p>Write \(L(s)=K\,L_0(s)\). As \(K\) goes from \(0\) to \(\infty\), the closed-loop poles trace the root locus:</p>
+    \[ 1+K L_0(s)=0 \quad\Longrightarrow\quad L_0(s)=-\frac{1}{K}. \]
+    <p>
+      The locus starts at the open-loop poles of \(L_0\) (for \(K=0\)) and ends at its zeros (as
+      \(K\to\infty\)). Branches that cross into the right half-plane mark the gain at which the loop
+      becomes unstable.
+    </p>
+    <figure>
+      <img src="assets/plots/root_locus.svg" alt="Root locus of a third-order loop transfer function">
+      <figcaption>
+        Root locus of \(L_0(s)=1/[s(s+1)(s+2)]\). The branches eventually cross into the right half-plane,
+        so there is a maximum usable gain. The corresponding Bode plot will show the same limit as a
+        gain margin.
+      </figcaption>
+    </figure>
+
+    <h2>3. Bode plots and margins</h2>
+    <p>Evaluate the loop on the imaginary axis, \(s=j\omega\). The two crossover frequencies are:</p>
+    <ul>
+      <li><strong>Gain crossover</strong> \(\omega_{gc}\): where \(|L(j\omega_{gc})|=1\) (0 dB).</li>
+      <li><strong>Phase crossover</strong> \(\omega_{pc}\): where \(\angle L(j\omega_{pc})=-180^\circ\).</li>
+    </ul>
+    <p>The margins are</p>
+    \[ \text{PM} = 180^\circ + \angle L(j\omega_{gc}), \qquad \text{GM} = \frac{1}{|L(j\omega_{pc})|}. \]
+    <p>GM is often quoted in dB: \(\text{GM}_{\mathrm{dB}} = -20\log_{10}|L(j\omega_{pc})|\).</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Margin</th><th>Interpretation</th><th>Typical target</th></tr></thead>
+        <tbody>
+          <tr><td>Gain margin</td><td>Factor by which loop gain can rise before instability</td><td>\(\ge 6\) dB</td></tr>
+          <tr><td>Phase margin</td><td>Extra phase lag (delay) the loop can tolerate</td><td>\(30^\circ\)&ndash;\(60^\circ\)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <figure>
+      <img src="assets/plots/bode_margins.svg" alt="Bode plot with gain and phase margins annotated">
+      <figcaption>
+        Loop \(L(s)=2/[s(s+1)(s+2)]\). The gain margin is about 9.5 dB and the phase margin about
+        32.6&deg;. Increasing the gain moves the magnitude curve up, lowers the phase margin, and
+        eventually destabilizes the loop.
+      </figcaption>
+    </figure>
+
+    <h2>4. Sensitivity and the waterbed effect</h2>
+    <p>
+      \(S(s)\) tells you how much output disturbances and model errors are attenuated. At low
+      frequency you generally want \(|S|\ll 1\) for good tracking and disturbance rejection. But
+      \(S+T=1\), so pushing \(|S|\) down somewhere pushes \(|T|\) up elsewhere. This tradeoff is the
+      <strong>waterbed effect</strong>: pushing one part of the frequency response down raises
+      another.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Frequency region</th><th>What dominates</th><th>Design goal</th></tr></thead>
+        <tbody>
+          <tr><td>Low</td><td>Plant gain, integrators</td><td>High loop gain: tracking and disturbance rejection</td></tr>
+          <tr><td>Mid</td><td>Crossover, phase margin</td><td>Healthy margins and bandwidth</td></tr>
+          <tr><td>High</td><td>Sensor noise, unmodeled dynamics</td><td>Low loop gain: roll off, do not chase noise</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>5. Delays are phase killers</h2>
+    <p>A pure delay \(e^{-sT_d}\) has magnitude 1 but phase \(-T_d\omega\). It contributes no gain margin problem by itself, but it eats phase margin linearly with frequency. This is why a loop that is stable in simulation can oscillate when a real sensor or actuator adds a few tens of milliseconds of latency.</p>
+
+    <h2>6. Computing margins in Python</h2>
+    <pre><code>import numpy as np
+import control as ct
+
+s = ct.tf("s")
+L = 2 / (s * (s + 1) * (s + 2))
+
+gm, pm, wg, wp = ct.margin(L)
+print(f"gain margin  = {20 * np.log10(gm):.1f} dB at {wg:.2f} rad/s")
+print(f"phase margin = {pm:.1f} deg at {wp:.2f} rad/s")
+
+# See the same information visually
+ct.bode_plot(L, margins=True)</code></pre>
+    <p>If your version of <code>control</code> returns values in a different order, print the tuple and check the documentation; the definitions above are what matter.</p>
+
+    <h2>Exercise 7 &mdash; earn a phase margin</h2>
+    <p>Use \(L(s)=K/[s(s+1)(s+2)]\). Sweep \(K\) and find the value that gives a phase margin near \(45^\circ\).</p>
+    <ol>
+      <li>Start from the plot above: \(K=2\) gives \(\text{PM}\approx32.6^\circ\), \(K=1\) gives \(\approx53.4^\circ\).</li>
+      <li>Write a small loop over \(K\) using <code>ct.margin</code> and bracket the answer.</li>
+      <li>At your chosen \(K\), what is the gain margin? What delay \(T_d\) would roughly consume the entire phase margin at the crossover frequency?</li>
+    </ol>
+    <details>
+      <summary>Show answer</summary>
+      <p>\(K\approx1.4\) gives about \(45^\circ\). A delay consumes phase \(T_d\omega_{gc}\); with \(\omega_{gc}\approx0.75\) rad/s, \(45^\circ=0.785\) rad corresponds to \(T_d\approx0.785/0.75\approx1\) s. That is a lot of latency, which is why PM is a useful robustness currency.</p>
+    </details>
+
+    <div class="callout check">
+      <span class="callout-title">Checkpoint</span>
+      <details>
+        <summary>What is the loop transfer function \(L\), and how does it differ from \(T\)?</summary>
+        <p>\(L=CG\) is the open-loop product of controller and plant. \(T=L/(1+L)\) is the closed-loop reference-to-output transfer function.</p>
+      </details>
+      <details>
+        <summary>What does a phase margin of \(10^\circ\) tell you?</summary>
+        <p>The loop is close to instability: a small amount of extra phase lag (delay, unmodeled dynamics) will destabilize it.</p>
+      </details>
+      <details>
+        <summary>Why can't you make \(|S|\) small at every frequency?</summary>
+        <p>Because \(S+T=1\); reducing sensitivity in one band necessarily increases the complementary sensitivity, and vice versa. This is the waterbed tradeoff.</p>
+      </details>
+    </div>
+
+    <p><strong>Next:</strong> design directly on the state-space model in <a href="08-controller-design.html">08 &middot; Controller Design</a>.</p>
+  </main>
+
+  <footer id="page-footer"></footer>
+</body>
+</html>
