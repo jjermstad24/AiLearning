@@ -163,6 +163,189 @@ print(axis_d)</code></pre>
       <p>Eigenvalues \(-0.25\pm j1.98\): stable and underdamped. The controllability and observability matrices both have rank 2, so the model is controllable and observable.</p>
     </details>
 
+    <h2>7. Canonical forms and similarity transforms</h2>
+    <p>
+      A transfer function does not have a unique state-space realization. If \(\bar{x}=Tx\) for any
+      invertible \(T\), the same input&ndash;output map is described by
+    </p>
+    \[ \bar A=TAT^{-1},\qquad \bar B=TB,\qquad \bar C=CT^{-1},\qquad \bar D=D. \]
+    <p>
+      This is a similarity transform. Eigenvalues are invariant, so the poles do not depend on the
+      coordinates you choose; the individual states do. Three forms are worth recognizing. The
+      <strong>controllable canonical form</strong> puts the coefficients of the characteristic
+      polynomial in the last row of \(A\), the <strong>observable canonical form</strong> is its dual,
+      and the <strong>modal form</strong> diagonalizes \(A\) with its eigenvectors so each mode appears
+      separately.
+    </p>
+    <h3>Worked example: one transfer function, two realizations</h3>
+    <p>
+      Take \(G(s)=1/(s^3+6s^2+11s+6)\), with poles at \(-1,-2,-3\). A controllable canonical
+      realization is
+    </p>
+    \[ A=\begin{bmatrix}0&1&0\\0&0&1\\-6&-11&-6\end{bmatrix},\quad
+       B=\begin{bmatrix}0\\0\\1\end{bmatrix},\quad
+       C=\begin{bmatrix}1&0&0\end{bmatrix}. \]
+    <p>
+      The eigenvector for an eigenvalue \(\lambda\) is \([1,\lambda,\lambda^2]^T\), so with \(x=Tz\)
+      the columns of \(T\) are the eigenvectors:
+    </p>
+    \[ T=\begin{bmatrix}1&1&1\\-1&-2&-3\\1&4&9\end{bmatrix}. \]
+    <p>The modal realization follows from \(z=T^{-1}x\):</p>
+    \[ T^{-1}AT=\operatorname{diag}(-1,-2,-3),\quad
+       T^{-1}B=\begin{bmatrix}0.5\\-1\\0.5\end{bmatrix},\quad
+       CT=\begin{bmatrix}1&1&1\end{bmatrix}. \]
+    <p>
+      Expanding gives \(G(s)=0.5/(s+1)-1/(s+2)+0.5/(s+3)\), which makes each mode's contribution
+      explicit. The canonical form instead makes the characteristic coefficients explicit. Neither
+      is "more correct"; they are different views of the same dynamics.
+    </p>
+    <p>
+      Conditioning is the catch. \(T\) is Vandermonde-like, so clustered poles make it
+      ill-conditioned and the modal form fragile. Repeated eigenvalues cannot be diagonalized at
+      all; they need Jordan blocks. For numerical work, a balanced realization obtained from the SVD
+      is often better behaved than either canonical form, but balancing is an analysis tool, not a
+      physically meaningful choice of states.
+    </p>
+    <h3>Choosing a realization in practice</h3>
+    <p>
+      <code>ct.tf2ss</code> returns a companion-like realization that is fine for simulation and
+      control design. Do not read physical meaning into its states. If you need angle, rate or wheel
+      speed as states, build the model from the equations and use the transfer function only as a
+      check. For MIMO systems, canonical forms are rarely worth the trouble; keep the natural
+      physical state.
+    </p>
+
+    <h2>8. Discretization, matrix exponentials, and discrete stability</h2>
+    <p>
+      For \(x_{k+1}=A_dx_k+B_du_k\) with the input held constant over each sample, the exact
+      zero-order-hold model is
+    </p>
+    \[ A_d=e^{AT},\qquad B_d=\int_0^T e^{A\tau}B\,d\tau. \]
+    <p>Both matrices come from a single matrix exponential:</p>
+    \[ \exp\left(\begin{bmatrix}A&B\\0&0\end{bmatrix}T\right)
+       =\begin{bmatrix}A_d&B_d\\0&I\end{bmatrix}. \]
+    <p>
+      This matters because the naive approximations \(A_d\approx I+AT\) and \(B_d\approx BT\) are
+      only first-order accurate. At a coarse sample time they shift poles and can turn a stable
+      continuous design into an unstable discrete one.
+    </p>
+    <h3>Worked example: mass&ndash;spring&ndash;damper at 50 Hz</h3>
+    <p>
+      For \(m=1,\ c=0.5,\ k=4\), the continuous poles are \(-0.25\pm j1.984\). With \(T_s=0.02\) s,
+      the map \(z=e^{sT_s}\) sends them to \(e^{-0.005}e^{\pm j0.0397}=0.9942\pm j0.0395\). The exact
+      ZOH model is approximately
+    </p>
+    \[ A_d=\begin{bmatrix}0.9992&0.0199\\-0.0796&0.9893\end{bmatrix},\qquad
+       B_d=\begin{bmatrix}0.0002\\0.0199\end{bmatrix}. \]
+    <p>
+      The discrete poles sit just inside the unit circle, as they must. A useful rule of thumb is
+      \(\omega_nT_s\lesssim0.1\) for the fastest mode you care about; here
+      \(\omega_nT_s\approx1.98(0.02)=0.04\), which is comfortable. Sampling at \(T_s=0.4\) s would
+      push the poles much closer to the unit circle and make the sampled response visibly different
+      from the continuous one.
+    </p>
+    <h3>Discrete stability and the sampling map</h3>
+    <p>
+      A discrete system is stable if every eigenvalue of \(A_d\) satisfies \(|\lambda_i|&lt;1\). The
+      map \(z=e^{sT}\) sends the left half-plane into the unit disk, so an <em>exactly</em>
+      discretized stable model is stable for any \(T_s\). That guarantee does not survive Euler
+      discretization, which is why "just use forward Euler" is not automatically safe for a
+      controller. Tustin (bilinear) also maps the left half-plane into the disk and is popular for
+      filters, but it warps frequency. ZOH is the natural choice when the actuator holds its command
+      between samples.
+    </p>
+    <div class="callout warn">
+      <span class="callout-title">Pitfall: discretizing the plant but not the controller</span>
+      <p>
+        Designing \(K\) in continuous time and then running \(u=-Kx\) at 100 Hz introduces
+        sample-and-hold phase lag, and implementing the observer continuously adds another mismatch
+        between the poles you designed and the poles you get. Discretize the controller and estimator
+        with the same \(T_s\), include one sample of computational delay, and re-check the
+        closed-loop eigenvalues.
+      </p>
+    </div>
+
+    <h2>9. Kalman decomposition, minimal realizations, and numerical rank</h2>
+    <p>
+      Controllability and observability partition the state into four subspaces: controllable and
+      observable, controllable but unobservable, uncontrollable but observable, and neither. This is
+      the <strong>Kalman decomposition</strong>. Only the controllable-and-observable part appears in
+      the transfer function; the other three are hidden modes. A hidden unstable mode is a real
+      hazard: the input&ndash;output response can look fine while an internal state diverges.
+    </p>
+    <h3>Worked example: a pole&ndash;zero cancellation that hides a mode</h3>
+    <p>
+      Consider \(G(s)=(s+1)/((s+1)(s+2))\), which simplifies to \(1/(s+2)\). Converting the
+      uncancelled numerator and denominator with <code>ct.tf2ss</code> gives a second-order
+      realization whose observability matrix has rank 1 of 2, so the mode at \(-1\) is unobservable.
+      The rank test is telling you something real: that mode is invisible at the output. If the
+      cancelled pole had been in the right half-plane, the realization would be internally unstable
+      even though \(G(s)\) looked stable. Cancel poles and zeros deliberately, and check both rank
+      tests on the realization you actually simulate.
+    </p>
+    <p>
+      In this stack, transfer-function cancellation is easy with <code>ct.minreal(G)</code>.
+      State-space minimal realization may require the optional <code>slycot</code> backend; if it is
+      unavailable, inspect the controllability and observability ranks and reduce the model
+      manually, or work in transfer-function form.
+    </p>
+    <h3>Numerical rank and scaling</h3>
+    <p>
+      Do not test controllability with a determinant. Use the SVD-based
+      <code>np.linalg.matrix_rank</code>, and remember that rank is threshold-dependent. Scale
+      states to comparable units before you compute it: mixing radians and radians per second can
+      make a well-conditioned physical problem look nearly singular. The condition number of a
+      transformation or of the controllability matrix is a warning sign; values above \(10^8\) in
+      double precision deserve suspicion. The PBH test is often more informative for a specific
+      eigenvalue because it shows exactly which mode is lost.
+    </p>
+
+    <h2>Exercise 6b &mdash; realize, transform, discretize</h2>
+    <p>Use \(G(s)=1/(s^3+6s^2+11s+6)\).</p>
+    <ol>
+      <li>Write the controllable canonical realization and confirm the eigenvalues are \(-1,-2,-3\).</li>
+      <li>Apply the eigenvector matrix \(T\) above and verify the modal realization. Expand the modal transfer function into partial fractions.</li>
+      <li>Discretize the canonical model with \(T_s=0.1\) s using ZOH and compute \(A_d,B_d\). Are the discrete eigenvalues inside the unit circle?</li>
+      <li>Explain why scaling the states changes \(\operatorname{cond}(T)\) but not the poles or the transfer function.</li>
+    </ol>
+    <details>
+      <summary>Show answer</summary>
+      <p>
+        The canonical form is
+        \(A=\begin{bmatrix}0&1&0\\0&0&1\\-6&-11&-6\end{bmatrix}\),
+        \(B=\begin{bmatrix}0\\0\\1\end{bmatrix}\),
+        \(C=\begin{bmatrix}1&0&0\end{bmatrix}\). The characteristic polynomial is
+        \(s^3+6s^2+11s+6=(s+1)(s+2)(s+3)\).
+      </p>
+      <p>
+        With \(T=\begin{bmatrix}1&1&1\\-1&-2&-3\\1&4&9\end{bmatrix}\),
+        \(T^{-1}AT=\operatorname{diag}(-1,-2,-3)\),
+        \(T^{-1}B=\begin{bmatrix}0.5\\-1\\0.5\end{bmatrix}\), and
+        \(CT=\begin{bmatrix}1&1&1\end{bmatrix}\). Thus
+        \(G=0.5/(s+1)-1/(s+2)+0.5/(s+3)\).
+      </p>
+      <p>
+        For \(T_s=0.1\), ZOH gives
+        \(A_d\approx\begin{bmatrix}0.9991&0.0984&0.0041\\-0.0246&0.9541&0.0738\\-0.4429&-0.8366&0.5112\end{bmatrix}\)
+        and \(B_d\approx\begin{bmatrix}0.0001\\0.0041\\0.0738\end{bmatrix}\). The discrete
+        eigenvalues are \(0.9048,0.8187,0.7408\), i.e. \(e^{-0.1},e^{-0.2},e^{-0.3}\), all inside the
+        unit circle.
+      </p>
+      <p>
+        Changing state units changes \(T\), and therefore its condition number, but a similarity
+        transform leaves eigenvalues and the input&ndash;output map unchanged.
+      </p>
+    </details>
+
+    <h3>Further reading</h3>
+    <ul>
+      <li>G. F. Franklin, J. D. Powell, and A. Emami-Naeini, <em>Feedback Control of Dynamic Systems</em>, 8th ed., Pearson, 2019.</li>
+      <li>C.-T. Chen, <em>Linear System Theory and Design</em>, 4th ed., Oxford University Press, 2013.</li>
+      <li>T. Kailath, <em>Linear Systems</em>, Prentice-Hall, 1980.</li>
+      <li>C. F. Van Loan, "Computing integrals involving the matrix exponential," <em>IEEE Transactions on Automatic Control</em>, vol. 23, no. 3, pp. 395&ndash;404, 1978.</li>
+      <li>K. J. &Aring;str&ouml;m and R. M. Murray, <em>Feedback Systems: An Introduction for Scientists and Engineers</em>, Princeton University Press, 2008.</li>
+    </ul>
+
     <div class="callout check">
       <span class="callout-title">Checkpoint</span>
       <details>

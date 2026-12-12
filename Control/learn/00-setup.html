@@ -120,6 +120,118 @@ print(resp.time[:5], resp.outputs[:5])</code></pre>
     <p>Now run it, then change <code>TAUS</code> and see whether your predictions hold.</p>
     <pre><code>uv run python learn/examples/01_first_order_step.py</code></pre>
 
+    <h2>Reproducible runs: lockfiles, sync, and frozen installs</h2>
+    <p>
+      The first time you run a script, <code>uv</code> reads <code>pyproject.toml</code>, resolves
+      compatible versions, and writes the exact result to <code>uv.lock</code>. Every later
+      <code>uv run</code> reuses that lockfile, so two people on two machines get the same
+      <code>numpy</code>, <code>scipy</code> and <code>control</code> versions. Treat
+      <code>uv.lock</code> as part of the source, not as a build artifact.
+    </p>
+    <h3>What <code>uv run</code> is doing</h3>
+    <p>
+      <code>uv run python script.py</code> is shorthand for three steps: find or create the project
+      environment, check it against <code>pyproject.toml</code> and <code>uv.lock</code>, then
+      execute the command inside it. If a dependency is missing, <code>uv</code> installs it before
+      the script starts. That convenience is usually what you want interactively; in automation,
+      use <code>uv run --frozen python script.py</code> so a stale lockfile fails loudly instead of
+      being silently rewritten.
+    </p>
+    <h3>Pin the interpreter, not just the packages</h3>
+    <p>
+      <code>.python-version</code> selects the interpreter; <code>requires-python</code> states
+      what the project supports. After upgrading either, rerun the environment check and record
+      the versions in your lab notes.
+    </p>
+
+    <h2>Scripts, notebooks, and the state you cannot see</h2>
+    <p>
+      Notebooks are excellent for exploration because you can inspect intermediate arrays and plots
+      immediately. They are poor at proving reproducibility because cells keep hidden state: run
+      them out of order and a variable from ten cells ago can quietly make a broken result look
+      correct. The practical rule for this course is to put reusable logic in a <code>.py</code>
+      file, import it into the notebook, and use the notebook only to call, plot and annotate.
+    </p>
+    <h3>A habit that catches most stale-state bugs</h3>
+    <p>
+      Before you trust a notebook result, choose <em>Restart Kernel and Run All</em>. If the answer
+      changes, the old answer depended on execution order. Scripts have no such ambiguity: each
+      process starts from a clean namespace, which is exactly why the lab deliverables are scripts
+      rather than notebooks.
+    </p>
+
+    <h2>Reading response objects and debugging numbers</h2>
+    <p>
+      <code>control</code> does not return bare arrays from <code>step_response</code>; it returns a
+      response object with named fields. The three you will use constantly are
+      <code>time</code>, <code>outputs</code> and <code>states</code>. For a single-input,
+      single-output system the output array often has shape <code>(1, N)</code>, so
+      <code>resp.outputs[-1]</code> is a row, not a scalar. Use
+      <code>np.asarray(resp.outputs).squeeze()</code> before indexing, and keep the time vector
+      aligned with the same squeeze.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Field</th><th>Shape for SISO</th><th>Typical use</th></tr></thead>
+        <tbody>
+          <tr><td><code>resp.time</code></td><td><code>(N,)</code></td><td>Plot abscissa, integration</td></tr>
+          <tr><td><code>resp.outputs</code></td><td><code>(1, N)</code></td><td>Tracking, settling, overshoot</td></tr>
+          <tr><td><code>resp.states</code></td><td><code>(n, N)</code></td><td>Internal motion, energy checks</td></tr>
+          <tr><td><code>resp.inputs</code></td><td><code>(1, N)</code></td><td>Verifying the commanded signal</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>A worked check: one number, three ways</h3>
+    <p>
+      For \(G(s)=1/(s+1)\) with unity negative feedback, the closed-loop DC gain is
+      \(G(0)/(1+G(0))=1/2\). Verify that three ways before trusting any plot: analytically, with
+      <code>ct.dcgain(ct.feedback(G, 1))</code>, and from the last sample of a long step response.
+      All three should give \(0.5\) to within the solver tolerance.
+    </p>
+    <pre><code>import control as ct
+import numpy as np
+
+G = ct.tf([1], [1, 1])
+T = ct.feedback(G, 1)
+resp = ct.step_response(T, T=np.linspace(0, 10, 1001))
+
+print(ct.dcgain(T))                                   # 0.5
+print(float(np.asarray(resp.outputs).squeeze()[-1]))  # ~0.5</code></pre>
+    <div class="callout warn">
+      <span class="callout-title">Debugging order that saves time</span>
+      <p>
+        When a result looks wrong, check in this order: units and signs, DC gain, time span,
+        array shape, then the controller. A plot that starts at the wrong value or ends at the
+        wrong level is usually a sign or scaling error, not a gain-tuning problem. Also confirm
+        that you are editing <code>learn/</code> while serving <code>learn/</code>; a browser
+        cache or the wrong working directory can make an unchanged page look "fixed".
+      </p>
+    </div>
+
+    <h2>Practice and further reading</h2>
+    <h3>Exercise 0b &mdash; reproduce and explain</h3>
+    <p>
+      Change the plant in the snippet above to \(G(s)=2/(3s+1)\) and predict the closed-loop DC
+      gain on paper before running. Then compute it with <code>ct.dcgain</code> and from the final
+      step-response sample. Explain why the three answers agree.
+    </p>
+    <details>
+      <summary>Show answer</summary>
+      <p>
+        \(G(0)=2\), so the unity-feedback DC gain is \(2/(1+2)=2/3\approx0.667\). The closed-loop
+        pole is at \(s=-1\), so the final-value theorem applies. A long simulation settles to the
+        same number; agreement across analysis, library call and simulation is the real check.
+      </p>
+    </details>
+    <h3>Further reading</h3>
+    <ul>
+      <li>uv documentation, <em>Working on projects</em> and <em>Lockfiles</em> (docs.astral.sh/uv).</li>
+      <li>python-control documentation, <em>Time response</em> and <em>Response objects</em> (python-control.readthedocs.io).</li>
+      <li>Fuller, Greiner, Moore, Murray, van Paassen &amp; Yorke, "The Python Control Systems Library (python-control)," IEEE CDC, 2021, pp. 4875&ndash;4881.</li>
+      <li>NumPy documentation, <em>Array creation</em> and <em>Indexing</em> (numpy.org/doc).</li>
+      <li>Project Jupyter documentation, <em>Notebook basics</em> (jupyter-notebook.readthedocs.io).</li>
+    </ul>
+
     <div class="callout check">
       <span class="callout-title">Checkpoint</span>
       <p>You are done with this module when you can answer these without looking:</p>

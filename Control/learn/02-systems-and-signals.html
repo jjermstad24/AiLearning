@@ -159,6 +159,149 @@ ct.bode_plot(G, omega=np.logspace(-1, 1, 400))</code></pre>
       <p>So \(G(s)=\dfrac{11.5}{s^2+4.0s+11.5}\) approximately. Verify with <code>ct.step_response</code> and check the peak and settling band.</p>
     </details>
 
+    <h2>5. Convolution, impulse response, and a pulse you can compute</h2>
+    <h3>A rectangular pulse</h3>
+    <p>
+      Convolution is easier to trust when you compute one by hand. For the first-order plant
+      \(G(s)=1/(s+1)\), the impulse response is \(g(t)=e^{-t}\) for \(t\ge0\). A rectangular
+      pulse of width \(T_p\) is \(u(t)=1(t)-1(t-T_p)\), so with unit step response
+      \(s(t)=1-e^{-t}\),
+    </p>
+    \[
+      y(t)=s(t)-s(t-T_p)\,1(t-T_p)=
+      \begin{cases}
+        1-e^{-t}, & 0\le t&lt;T_p,\\[2pt]
+        e^{-(t-T_p)}-e^{-t}, & t\ge T_p.
+      \end{cases}
+    \]
+    <p>
+      With \(T_p=1\) s, the peak is \(1-e^{-1}=0.632\) at \(t=1\) s, and at \(t=2\) s the output
+      has fallen to \(e^{-1}-e^{-2}=0.233\). This is the finite-pulse version of "the system
+      remembers recent input": the pulse is shorter than the time constant, so the output never
+      reaches its steady value.
+    </p>
+    <pre><code>import numpy as np
+import control as ct
+
+G = ct.tf([1], [1, 1])
+t = np.linspace(0, 6, 12001)
+u = (t >= 0).astype(float) - (t >= 1).astype(float)
+resp = ct.forced_response(G, T=t, U=u)
+y = np.asarray(resp.outputs).squeeze()
+i = np.argmin(np.abs(t - 1.0))
+print(round(float(y[i]), 3))   # 0.632</code></pre>
+    <p>
+      Two conditions come with this calculation: the system must be LTI, and the transfer function
+      assumes zero initial conditions. If the plant starts with stored energy, add the zero-input
+      response \(Ce^{At}x(0)\) separately; convolution alone is incomplete.
+    </p>
+
+    <h2>6. Step-response specifications and how they move</h2>
+    <p>
+      "Fast" and "well damped" need numbers. The standard step-response descriptors are rise time
+      (10% to 90% of the final value), peak time, percent overshoot, settling time (time after
+      which the response stays inside a band, usually 2% or 5%), and steady-state error. For a
+      canonical underdamped second-order system with no zeros, three of them have clean formulas:
+    </p>
+    \[
+      M_p=e^{-\pi\zeta/\sqrt{1-\zeta^2}},\qquad
+      t_p=\frac{\pi}{\omega_n\sqrt{1-\zeta^2}},\qquad
+      t_s(2\%)\approx\frac{4}{\zeta\omega_n}.
+    \]
+    <h3>Worked numbers</h3>
+    <p>
+      Worked example: \(\zeta=0.5\), \(\omega_n=4\) rad/s. Then
+      \(M_p=e^{-\pi/\sqrt3}\approx16.3\%\), \(t_p=\pi/(4\sqrt{0.75})\approx0.907\) s, and
+      \(t_s\approx4/(0.5\cdot4)=2.0\) s. Building \(G(s)=16/(s^2+4s+16)\) and calling
+      <code>ct.step_info</code> gives a 10&ndash;90% rise time of about \(0.41\) s, settling time
+      \(2.02\) s, and peak at \(0.908\) s, which is the expected agreement.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Metric</th><th>Definition</th><th>Design lever</th></tr></thead>
+        <tbody>
+          <tr><td>Rise time</td><td>10% to 90% of final value</td><td>Increase \(\omega_n\); compute numerically</td></tr>
+          <tr><td>Peak time</td><td>First maximum</td><td>\(\omega_d=\omega_n\sqrt{1-\zeta^2}\)</td></tr>
+          <tr><td>Overshoot</td><td>\((y_{\max}-y_\infty)/y_\infty\)</td><td>Increase \(\zeta\)</td></tr>
+          <tr><td>Settling time</td><td>Last exit from a \(\pm2\%\) band</td><td>\(\zeta\omega_n\), the decay rate</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout tip">
+      <span class="callout-title">Zeros change the story</span>
+      <p>
+        These formulas assume a numerator that is a constant. A controller zero, a feedforward
+        term, or a right-half-plane zero can increase overshoot even when \(\zeta>1\). Always
+        confirm the closed-loop response with <code>ct.step_info</code> instead of trusting the
+        second-order formula alone.
+      </p>
+    </div>
+
+    <h2>7. Bandwidth, frequency response, and where linear thinking stops</h2>
+    <p>
+      Bandwidth is the frequency where the magnitude falls to \(1/\sqrt2\) of its low-frequency
+      value, i.e. \(-3\) dB. For a first-order system \(G(s)=1/(\tau s+1)\),
+      \(|G(j\omega)|=1/\sqrt{1+(\omega\tau)^2}\), so
+    </p>
+    \[
+      \omega_b=\frac{1}{\tau}.
+    \]
+    <p>
+      A plant with \(\tau=0.5\) s therefore has \(\omega_b=2\) rad/s, one with \(\tau=2\) s has
+      \(\omega_b=0.5\) rad/s. Because the 10&ndash;90% rise time is about \(2.2\tau\), the product
+      \(t_r\omega_b\approx2.2\) is roughly constant: wider bandwidth means a faster step, and more
+      high-frequency noise passed to the actuator.
+    </p>
+    <p>
+      For a second-order system the exact expression is messier,
+      \[
+        \omega_b=\omega_n\sqrt{1-2\zeta^2+\sqrt{2-4\zeta^2+4\zeta^4}},
+      \]
+      but the intuition survives. With \(\zeta=0.7\), \(\omega_n=4\) rad/s, this gives
+      \(\omega_b\approx4.04\) rad/s; the resonant peak is small and the response is close to the
+      "nice" compromise. Lower \(\zeta\) raises the peak and makes bandwidth a misleading speed
+      measure.
+    </p>
+    <p>
+      Bandwidth is a useful single number, but it is not a specification by itself. A loop can have
+      a wide bandwidth because of a resonant peak, which looks fast on a step and rings under a
+      disturbance. Read the magnitude and phase together, and check the peak
+      \(|G(j\omega)|_{\max}\): a peak much above 1 means poor damping even when the \(-3\) dB
+      point sits at a comfortable frequency.
+    </p>
+    <h3>Where the linear picture stops</h3>
+    <p>
+      A Bode plot is a small-signal description. Saturation, friction, backlash, rate limits,
+      quantization and large-angle geometry all break the superposition that produced it. Use the
+      frequency response to set a starting gain and to judge stability margins, then verify the
+      design with a nonlinear time simulation at the largest expected command and disturbance. If
+      the two disagree, the nonlinearity is not a detail; it is part of the plant.
+    </p>
+
+    <h2>Practice and further reading</h2>
+    <h3>Exercise 2b &mdash; pulse response by hand and by simulation</h3>
+    <p>
+      Repeat the rectangular-pulse calculation for \(G(s)=2/(2s+1)\) with a pulse of width
+      \(T_p=2\) s. Predict the peak value and the time it occurs before running the code.
+    </p>
+    <details>
+      <summary>Show answer</summary>
+      <p>
+        The DC gain is \(2\) and the time constant is \(\tau=2\) s. For a pulse of width equal to
+        one time constant, the peak occurs at \(t=T_p=2\) s and is
+        \(K(1-e^{-T_p/\tau})=2(1-e^{-1})\approx1.264\). After the pulse ends the output decays
+        toward zero; at \(t=4\) s it is \(2(e^{-1}-e^{-2})\approx0.465\).
+      </p>
+    </details>
+    <h3>Further reading</h3>
+    <ul>
+      <li>K. J. &Aring;ström &amp; R. M. Murray, <em>Feedback Systems</em>, 2nd ed., Princeton, 2021.</li>
+      <li>K. Ogata, <em>Modern Control Engineering</em>, 5th ed., Pearson, 2010, ch. 5.</li>
+      <li>N. S. Nise, <em>Control Systems Engineering</em>, 8th ed., Wiley, 2019, chs. 4&ndash;5.</li>
+      <li>A. V. Oppenheim &amp; A. S. Willsky, <em>Signals and Systems</em>, 2nd ed., Prentice Hall, 1997.</li>
+      <li>S. Skogestad &amp; I. Postlethwaite, <em>Multivariable Feedback Control</em>, 2nd ed., Wiley, 2005.</li>
+    </ul>
+
     <div class="callout check">
       <span class="callout-title">Checkpoint</span>
       <details>

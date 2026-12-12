@@ -201,6 +201,163 @@ print("steady-state output:", np.asarray(resp.outputs).squeeze()[-1])</code></pr
       <p>(3) The finite-difference derivative aliases the noise and produces a huge, jittery command. Always filter the derivative in practice.</p>
     </details>
 
+    <h2>7. PID forms, conversions, and what the symbols mean</h2>
+    <p>
+      The same controller appears in three algebraic costumes. The parallel (also called
+      non-interacting) form treats the three gains independently:
+      \(C(s)=K_p+K_i/s+K_d s\). The standard or ISA form factors out \(K_p\):
+      \(C(s)=K_p\left(1+\frac{1}{T_i s}+T_d s\right)\), so \(K_i=K_p/T_i\) and
+      \(K_d=K_pT_d\). The series (interacting) form is
+      \(C(s)=K_p'\left(1+\frac{1}{T_i's}\right)(1+T_d's)\). Data sheets and older PLCs mix
+      these freely; a factor-of-\(T_i\) error is usually a units-of-form error, not a tuning error.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Form</th><th>Expression</th><th>Best for</th></tr></thead>
+        <tbody>
+          <tr><td>Parallel</td><td>\(K_p+K_i/s+K_d s\)</td><td>Direct code and optimization</td></tr>
+          <tr><td>Standard / ISA</td><td>\(K_p(1+1/(T_i s)+T_d s)\)</td><td>Data sheets, physical intuition</td></tr>
+          <tr><td>Series</td><td>\(K_p'(1+1/(T_i's))(1+T_d's)\)</td><td>Legacy hardware, interacting knobs</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>A worked conversion</h3>
+    <p>
+      Suppose a datasheet gives \(K_p=2\), \(T_i=2\) s, \(T_d=0.4\) s. The parallel gains are
+      \(K_i=K_p/T_i=1\) and \(K_d=K_pT_d=0.8\). To express it in series form, first check the
+      realizability condition \(T_i\ge4T_d\): here \(2\ge1.6\), so a real series equivalent
+      exists. Then
+      \[
+        K_p'=\frac{K_p}{2}\left(1+\sqrt{1-\frac{4T_d}{T_i}}\right)\approx1.447,\quad
+        T_d'=\frac{T_i}{2}\left(1-\sqrt{1-\frac{4T_d}{T_i}}\right)\approx0.553,
+      \]
+      \[
+        T_i'=T_i-T_d'\approx1.447.
+      \]
+      If \(T_i&lt;4T_d\), no real series equivalent exists; keep the parallel form.
+    </p>
+    <div class="callout warn">
+      <span class="callout-title">Do not compare gains across form labels</span>
+      <p>
+        A "\(K_p\)" in a series-form manual is not the same number as a "\(K_p\)" in a parallel
+        implementation. Convert to one form before copying numbers between a datasheet, a
+        simulator and firmware. The conversion above is cheap insurance against a loop that
+        behaves nothing like the simulation.
+      </p>
+    </div>
+
+    <h2>8. Anti-windup, bumpless transfer, and going discrete</h2>
+    <p>
+      Windup is not a tuning problem; it is a state-management problem. The integrator stores
+      \(I_k=\sum e_jT_s\). If the actuator is saturated at \(u_{\max}\) while the error persists,
+      \(I_k\) keeps growing even though the extra command cannot be delivered. Suppose \(K_i=0.5\),
+      \(e=2\) for 3 s, and the actuator limit is 1. With no protection the integral reaches
+      \(I=6\), so the integral term alone is \(K_iI=3\), three times the available command. When
+      the error finally changes sign, that stored value must be unwound, and the overshoot is the
+      visible cost.
+    </p>
+    <h3>Three anti-windup schemes</h3>
+    <ul>
+      <li><strong>Clamping / conditional integration:</strong> integrate only when the output is not saturated, or when the error would move it away from the limit. Cheap, but can chatter at the boundary.</li>
+      <li><strong>Back-calculation:</strong> add a correction \( (u_{\rm sat}-u)/T_t \) to the integrand, so the integrator tracks the achievable command. In discrete form,
+        \[ I_{k+1}=I_k+\left[e_k+\frac{u_{{\rm sat},k}-u_k}{T_t}\right]T_s. \]
+        A common starting point is \(T_t=\sqrt{T_iT_d}\) for PID and \(T_t=T_i\) for PI; smaller \(T_t\) unwinds faster and can be aggressive.
+      </li>
+      <li><strong>Incremental (velocity) form:</strong> compute \(\Delta u\) and integrate the command itself, so saturation can simply stop the update. This also gives bumpless transfer for free.</li>
+    </ul>
+    <h3>Bumpless transfer and sample time</h3>
+    <p>
+      When an operator switches from manual to automatic, the controller output must start at the
+      current manual value, or the actuator jumps. For positional PID, initialize the integrator
+      from the measured output: \(I=(u_{\rm manual}-K_pe-K_d\dot e)/K_i\) (with the derivative term
+      evaluated consistently). Also initialize the previous measurement used by the derivative.
+      For incremental PID, set \(u_{\rm prev}=u_{\rm manual}\).
+    </p>
+    <p>
+      Sample time is a design choice. A useful rule is \(T_s\le0.1/\omega_c\) to \(0.2/\omega_c\),
+      where \(\omega_c\) is the desired crossover frequency, and keep \(T_s\ll\tau_f\) for the
+      derivative filter. If the loop should cross over near \(2\) rad/s, \(T_s\le0.05\) s; choose
+      \(0.01\) s for margin. Too slow a sample rate adds phase lag and aliases noise; too fast a
+      rate amplifies quantization noise in the derivative.
+    </p>
+    <pre><code>import numpy as np
+
+def pid_incremental(kp, ki, kd, dt, e, e1, e2, u_prev, u_max):
+    du = kp * (e - e1) + ki * dt * e + kd * (e - 2 * e1 + e2) / dt
+    u = u_prev + du
+    return float(np.clip(u, -u_max, u_max)), e, e1</code></pre>
+    <p>
+      This form differentiates the error, so a setpoint step still produces a derivative kick.
+      Replace the \(e\)-differences in the derivative term with measurement differences, or filter
+      the derivative, before using it on a real setpoint.
+    </p>
+
+    <h2>9. Tuning rules compared on one plant</h2>
+    <h3>The same plant, three answers</h3>
+    <p>
+      Rules disagree because they optimize different things. Take the first-order-plus-dead-time
+      model \(G(s)=2e^{-s}/(4s+1)\), so \(K=2\), \(T=4\) s, \(L=1\) s, and \(L/T=0.25\).
+      The Ziegler&ndash;Nichols reaction-curve PID rule gives
+      \(K_p=1.2T/(KL)=2.4\), \(T_i=2L=2\) s, \(T_d=0.5L=0.5\) s. Cohen&ndash;Coon corrects for
+      the dead time:
+      \(K_p=(T/KL)(1.33+L/(4T))=2.785\), \(T_i=L(32+6L/T)/(13+8L/T)=2.233\) s, and
+      \(T_d=4L/(11+2L/T)=0.348\) s. The AMIGO rule, designed for a maximum sensitivity
+      \(M_s=1.4\), is more conservative:
+      \(K_p=(1/K)(0.2+0.45T/L)=1.0\), \(T_i=L(0.4L+0.8T)/(L+0.1T)=2.571\) s, and
+      \(T_d=0.5LT/(0.3L+T)=0.465\) s.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Rule</th><th>\(K_p\)</th><th>\(T_i\) (s)</th><th>\(T_d\) (s)</th><th>Character</th></tr></thead>
+        <tbody>
+          <tr><td>ZN reaction curve</td><td>2.40</td><td>2.00</td><td>0.50</td><td>Aggressive, quarter-decay target</td></tr>
+          <tr><td>Cohen&ndash;Coon</td><td>2.79</td><td>2.23</td><td>0.35</td><td>Aggressive, better dead-time correction</td></tr>
+          <tr><td>AMIGO</td><td>1.00</td><td>2.57</td><td>0.47</td><td>Robust, \(M_s=1.4\)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      Convert to parallel gains with \(K_i=K_p/T_i\) and \(K_d=K_pT_d\). For AMIGO that is
+      \(K_i\approx0.39\), \(K_d\approx0.47\). The lower gain is not a defect: it buys gain and
+      phase margin, which matters when the real plant is not exactly the model. The classical
+      rules also assume an ideal, non-interacting PID with no saturation or filter; after
+      conversion, always simulate the actual implementation.
+    </p>
+    <div class="callout tip">
+      <span class="callout-title">Pick the rule that matches the risk</span>
+      <p>
+        Use Ziegler&ndash;Nichols or Cohen&ndash;Coon when you need a quick, aggressive starting
+        point on a well-behaved process. Use AMIGO, SIMC or an optimization method when robustness
+        and actuator wear matter more than the last bit of speed. In every case, verify
+        disturbance rejection, noise sensitivity and saturation on the real sample time.
+      </p>
+    </div>
+
+    <h2>Practice and further reading</h2>
+    <h3>Exercise 3b &mdash; two rules, one plant</h3>
+    <p>
+      For \(G(s)=e^{-0.5s}/(3s+1)\), compute the PID settings from the Ziegler&ndash;Nichols
+      reaction-curve rule and from AMIGO. Which loop would you expect to be more robust, and why?
+    </p>
+    <details>
+      <summary>Show answer</summary>
+      <p>
+        Here \(K=1\), \(T=3\), \(L=0.5\), so \(T/L=6\). ZN gives
+        \(K_p=1.2T/(KL)=7.2\), \(T_i=2L=1\) s, \(T_d=0.5L=0.25\) s. AMIGO gives
+        \(K_p=0.2+0.45(6)=2.9\), \(T_i=L(0.4L+0.8T)/(L+0.1T)=1.625\) s, and
+        \(T_d=0.5LT/(0.3L+T)=0.238\) s. AMIGO is much less aggressive, so it should tolerate
+        model error and delay better; ZN will be faster but closer to instability.
+      </p>
+    </details>
+    <h3>Further reading</h3>
+    <ul>
+      <li>K. J. &Aring;ström &amp; T. H&auml;gglund, <em>PID Controllers: Theory, Design, and Tuning</em>, 2nd ed., ISA, 1995.</li>
+      <li>K. J. &Aring;ström &amp; T. H&auml;gglund, <em>Advanced PID Control</em>, ISA, 2006, chs. 6&ndash;7.</li>
+      <li>S. Skogestad, "Simple analytic rules for model reduction and PID controller tuning," <em>Journal of Process Control</em>, 13(4):291&ndash;309, 2003.</li>
+      <li>J. G. Ziegler &amp; N. B. Nichols, "Optimum settings for automatic controllers," <em>Trans. ASME</em>, 64:759&ndash;768, 1942.</li>
+      <li>G. H. Cohen &amp; G. A. Coon, "Theoretical consideration of retarded control," <em>Trans. ASME</em>, 75:827&ndash;834, 1953.</li>
+    </ul>
+
     <div class="callout check">
       <span class="callout-title">Checkpoint</span>
       <details>

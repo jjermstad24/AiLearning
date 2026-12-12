@@ -164,6 +164,116 @@
       <li>I know which topic I want to go deeper on next, and why.</li>
     </ul>
 
+    <h2>The fidelity ladder: from simulation to hardware</h2>
+    <p>
+      HIL is a rung on a ladder. Model-in-the-loop runs plant and controller in one process;
+      software-in-the-loop runs the real flight code against a simulated plant; processor-in-the-loop
+      puts that code on the target processor; hardware-in-the-loop adds real I/O, sensor emulation
+      and actuator loads. An air-bearing testbed then adds real friction and momentum. Each rung adds
+      one kind of truth, so skipping rungs hides failures rather than removing them.
+    </p>
+    <p>
+      A useful HIL harness has a fixed-step plant, emulated sensors and actuators with realistic
+      latency and noise, a scenario runner, and synchronized truth and telemetry logging. Inject
+      faults from day one: drop packets, freeze a sensor, saturate a wheel, skew a timestamp.
+    </p>
+    <h3>Worked latency and timing budget</h3>
+    <p>
+      At \(100\) Hz the loop period is \(10\) ms. A plausible budget is \(0.8\) ms sensor I/O,
+      \(2.0\) ms estimator, \(1.2\) ms control, \(0.5\) ms allocation, \(1.0\) ms telemetry, and
+      \(4.5\) ms margin: \(5.5\) ms used, \(55\%\) utilization. On the HIL bench, add \(2\) ms of
+      sensor transport and \(2\) ms of actuator latency to the computation for a \(9.5\) ms round
+      trip in the worst case, not the average. That costs \(0.5^\circ\) of phase at \(1\) rad/s,
+      \(5.4^\circ\) at \(10\) rad/s, and \(54^\circ\) at \(100\) rad/s. That is why latency is a
+      control requirement, not just a software metric.
+    </p>
+
+    <h2>Flight software that survives contact with hardware</h2>
+    <p>
+      Flight software is a real-time system first and a control system second. Use fixed-rate tasks
+      with explicit deadlines, no dynamic allocation after initialization, bounded loops, and
+      measured worst-case execution times. A \(10\) ms average period is irrelevant if one task
+      occasionally takes \(25\) ms; log jitter and missed deadlines.
+    </p>
+    <h3>Watchdogs and fault containment</h3>
+    <p>
+      A watchdog is a promise that the system recovers if a task hangs. Make it windowed: kick it
+      only after every critical task reports healthy, between the minimum worst-case time and the
+      maximum deadline. Separate it from the task it supervises; on reset, log the cause and enter a
+      defined safe mode.
+    </p>
+    <div class="callout warn">
+      <span class="callout-title">Pitfall: a watchdog that watches the wrong thing</span>
+      <p>
+        Kicking the watchdog from a fast, high-priority blink task will keep the processor alive while
+        the estimator or controller is hung. The system looks healthy and behaves dead. Equally bad
+        is a timeout so tight that normal telemetry bursts cause resets. Derive the window from
+        measured worst-case times, collect health flags from the tasks that matter, and test the
+        watchdog by deliberately hanging each task in turn.
+      </p>
+    </div>
+    <h3>Fault detection, isolation, and recovery</h3>
+    <p>
+      FDIR is an architecture, not a pile of <code>if</code> statements. Monitors, persistence
+      counters, hysteresis and ranked recovery actions keep it sane. Contain faults in regions so a
+      failed driver cannot corrupt the attitude estimate. Keep safe mode simple and exercise it in
+      HIL.
+    </p>
+
+    <h2>Verification, standards, and a sequenced reading path</h2>
+    <p>
+      Verification asks whether you built the system right; validation asks whether you built the
+      right system. That means a trace matrix, unit tests, interface tests, Monte Carlo against the
+      statistical requirements, and independent review. Configuration management makes the results
+      reproducible.
+    </p>
+    <p>
+      Read NASA-STD-8739.8 for software assurance, NASA/SP-2016-6105 for systems engineering, and
+      ECSS-E-ST-40C, ECSS-Q-ST-80C, and ECSS-E-ST-60-30C for space software and AOCS performance.
+      DO-178C is airborne, but its traceability ideas transfer. Start range certification early.
+    </p>
+    <h3>Exercise 11 &mdash; build a timing and watchdog budget</h3>
+    <p>
+      A controller runs at \(50\) Hz. The measured worst-case times are \(1.5\) ms sensor I/O,
+      \(4.0\) ms estimator, \(2.0\) ms control, \(1.0\) ms allocation, and \(1.5\) ms telemetry.
+    </p>
+    <ol>
+      <li>Compute total utilization and the remaining margin in the \(20\) ms period.</li>
+      <li>Choose a watchdog window that cannot fire during normal worst-case execution but does fire before the next deadline.</li>
+      <li>State what the software should do if the estimator overruns its budget once.</li>
+    </ol>
+    <details>
+      <summary>Show answer</summary>
+      <p>
+        Total worst-case time is \(1.5+4.0+2.0+1.0+1.5=10.0\) ms, so utilization is \(50\%\) and the
+        margin is \(10.0\) ms. That is comfortable but not a license to add unbounded work.
+      </p>
+      <p>
+        A window from \(12\) ms to \(20\) ms is defensible: it leaves margin above the measured
+        worst-case execution and still fires before the next deadline. A \(15\) ms timeout is a
+        reasonable middle value, provided it is measured rather than guessed.
+      </p>
+      <p>
+        A single overrun should be logged and counted, not immediately reset. If the next cycle also
+        misses, or if the estimator reports an unhealthy state, stop kicking the watchdog and let the
+        recovery path put the spacecraft in a defined safe mode. One overrun is a data point; two in a
+        row is a fault.
+      </p>
+    </details>
+    <h3>Further reading</h3>
+    <p>
+      Read in this order: Skogestad and Postlethwaite for robustness, Zhou, Doyle and Glover for
+      \(H_\infty\) and \(\mu\), Simon for estimation, Wertz and Larson for mission context, then the
+      ECSS AOCS standard. Implement a small piece before moving on.
+    </p>
+    <ul>
+      <li>S. Skogestad and I. Postlethwaite, <em>Multivariable Feedback Control: Analysis and Design</em>, 2nd ed., Wiley, 2005.</li>
+      <li>K. Zhou, J. C. Doyle, and K. Glover, <em>Robust and Optimal Control</em>, Prentice-Hall, 1996.</li>
+      <li>D. Simon, <em>Optimal State Estimation: Kalman, H-infinity, and Nonlinear Approaches</em>, Wiley, 2006.</li>
+      <li>J. R. Wertz and W. J. Larson (eds.), <em>Space Mission Analysis and Design</em>, 3rd ed., Microcosm, 1999.</li>
+      <li>ECSS, <em>Space Engineering &mdash; Control Performance of Attitude and Orbit Control Systems</em>, ECSS-E-ST-60-30C, 2013.</li>
+    </ul>
+
     <div class="callout tip">
       <span class="callout-title">A closing thought</span>
       <p>

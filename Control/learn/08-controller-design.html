@@ -125,7 +125,7 @@ print("closed-loop poles:", eig)</code></pre>
         observer somewhat faster than the controller, but not so fast that it amplifies noise.
       </p>
     </div>
-    <pre><code>observer_poles = [-4.0, -4.0]          # faster than the controller
+    <pre><code>observer_poles = [-5.0, -4.0]          # faster than the controller; [-4, -4] is rejected
 L = ct.place(A.T, C.T, observer_poles).T
 print("observer gain L =", L)
 print("observer poles:", np.linalg.eigvals(A - L @ C))</code></pre>
@@ -167,7 +167,7 @@ print("observer poles:", np.linalg.eigvals(A - L @ C))</code></pre>
       <li>Choose controller poles at \(-1.2\pm0.9j\) and compute \(K\) with <code>ct.place</code>. Compute \(N\) and verify a unit step settles with low overshoot.</li>
       <li>Design an LQR with \(Q=\mathrm{diag}(20,2)\), \(R=1\). Compare the gain and closed-loop poles to part 1.</li>
       <li>Halve \(R\) and double it. What happens to control effort and settling time?</li>
-      <li>Design an observer with poles at \(-4,-4\), then simulate the combined observer-based controller from an initial state error. Confirm the state estimate converges.</li>
+      <li>Design an observer with poles at \(-5,-4\), then simulate the combined observer-based controller from an initial state error. Confirm the state estimate converges. (A repeated pair such as \(-4,-4\) is rejected for this single measurement; exercise 8b asks why.)</li>
       <li>Add a constant disturbance torque and integral action. Verify the steady-state angle error goes to zero.</li>
     </ol>
     <details>
@@ -176,6 +176,160 @@ print("observer poles:", np.linalg.eigvals(A - L @ C))</code></pre>
       \(\dot{x}=Ax+Bu+d\), \(\dot{\hat{x}}=A\hat{x}+Bu+L(y-C\hat{x})\), \(u=-K\hat{x}\).
       Use <code>scipy.integrate.solve_ivp</code> or a simple fixed-step loop.</p>
     </details>
+
+    <h2>8. Ackermann's formula and Bryson's rule</h2>
+    <p>
+      Pole placement is usually a library call, but the closed-form solution is worth knowing because
+      it shows exactly what the gain depends on. Ackermann's formula is
+    </p>
+    \[ K=\begin{bmatrix}0&\cdots&0&1\end{bmatrix}\mathcal{C}^{-1}\phi(A), \]
+    <p>
+      where \(\mathcal{C}\) is the controllability matrix and
+      \(\phi(s)=\prod_i(s-p_i)\) is the desired characteristic polynomial. The formula fails when
+      \(\mathcal{C}\) is singular, which is the same condition as losing controllability.
+    </p>
+    <h3>Worked example: two poles, one gain</h3>
+    <p>
+      Take the normalized double integrator \(A=\begin{bmatrix}0&1\\0&0\end{bmatrix}\),
+      \(B=\begin{bmatrix}0\\1\end{bmatrix}\), and place the poles at \(-1.2\pm0.9j\). Then
+    </p>
+    \[ \phi(s)=s^2+2.4s+2.25,\qquad
+       \phi(A)=\begin{bmatrix}2.25&2.4\\0&2.25\end{bmatrix}. \]
+    <p>
+      The controllability matrix is \(\mathcal{C}=\begin{bmatrix}0&1\\1&0\end{bmatrix}\), whose
+      inverse is itself, and the selection row \([0\ 1]\mathcal{C}^{-1}=[1\ 0]\) picks the first row.
+      Thus \(K=[2.25\ 2.4]\). For the satellite with \(J=0.05\), \(B=\begin{bmatrix}0\\20\end{bmatrix}\),
+      the same closed-loop poles require \(K=[0.1125\ 0.12]\), which matches the
+      <code>ct.place</code> result used above. The gain scales inversely with the input authority.
+    </p>
+    <h3>Bryson's rule for initial weights</h3>
+    <p>
+      Choosing \(Q\) and \(R\) from scratch is unpleasant. Bryson's rule gives a defensible starting
+      point: set
+    </p>
+    \[ Q_{ii}=\frac{1}{x_{i,\max}^2},\qquad R_{jj}=\frac{1}{u_{j,\max}^2}, \]
+    <p>
+      where \(x_{i,\max}\) and \(u_{j,\max}\) are the largest values you are willing to tolerate.
+      For a pointing axis with \(x_{\max}=[0.2\ \mathrm{rad},\ 0.02\ \mathrm{rad/s}]\) and
+      \(u_{\max}=0.01\ \mathrm{N\,m}\), this gives \(Q=\operatorname{diag}(25,2500)\) and
+      \(R=10000\). Only the ratio matters, so you can divide both by \(10^4\) and work with
+      \(Q=\operatorname{diag}(0.0025,0.25)\), \(R=1\). The numbers are not sacred; the point is that
+      every weight has a physical interpretation, which makes the first simulation far more
+      informative than random trial and error.
+    </p>
+    <h3>LQR margins and their limits</h3>
+    <p>
+      For a single-input plant with full-state feedback and a nominal continuous-time model, LQR has
+      at least \(60^\circ\) of phase margin and \(6\) dB of gain margin at the plant input. That is a
+      genuine result, not a myth, but the hypotheses matter. An observer, a delay, saturation, a
+      model error, or a MIMO loop can all destroy the guarantee. Loop transfer recovery (LTR) is the
+      standard fix: add fictitious process noise of the form \(Q=Q_0+qBB^T\) and design the observer
+      so the loop approaches the LQR loop as \(q\to\infty\). It works, but it demands high observer
+      bandwidth and therefore good high-frequency sensor data. Recovering margins is not free.
+    </p>
+
+    <h2>9. Reference tracking, integral action, and anti-windup</h2>
+    <p>
+      The scalar feedforward gain \(N\) extends to MIMO systems. For a constant reference, solve
+    </p>
+    \[ \begin{bmatrix}A&B\\C&D\end{bmatrix}
+       \begin{bmatrix}N_x\\N_u\end{bmatrix}
+       =\begin{bmatrix}0\\I\end{bmatrix}, \]
+    <p>
+      then use \(u=-Kx+N_ur\), so the steady state is \(x_{ss}=N_xr\). For the pole-placement design
+      above, \(N=0.1125\); for the LQR design with \(K=[4.472\ 1.564]\), \(N=4.472\). Both give unit
+      steady-state angle for a unit reference because the plant has an integrator, but \(N\) is still
+      needed to cancel the state-feedback term at the operating point.
+    </p>
+    <h3>Anti-windup in state space</h3>
+    <p>
+      Integral action is implemented by augmenting the state with \(z\), where \(\dot z=r-y\). During
+      saturation the real actuator cannot deliver \(u\), but the integrator keeps accumulating error.
+      Back-calculation fixes this by feeding the saturation mismatch back into the integrator:
+    </p>
+    \[ \dot z=r-y+\frac{1}{T_t}\left(u_{\mathrm{sat}}-u\right). \]
+    <p>
+      Choose \(T_t\) on the order of the integral time constant, or use conditional integration:
+      freeze \(z\) when the actuator is saturated and the error would push it further into the limit.
+      In discrete code, clamp the integrator state explicitly. Do the same for any command-rate
+      limiter; a rate limit is a nonlinearity even when the torque itself never saturates.
+    </p>
+    <h3>Implementation order that avoids rework</h3>
+    <ol>
+      <li>Build the linear model and a full-state \(K\); verify poles, \(N\), and the nominal step.</li>
+      <li>Add the observer \(L\); check separation, noise amplification, and the combined eigenvalues.</li>
+      <li>Add integral action and anti-windup; test a constant disturbance and a large step.</li>
+      <li>Add saturation, rate limits, and wheel allocation; revisit the integrator.</li>
+      <li>Discretize everything at the real rate, insert one sample of delay, and re-check poles and margins.</li>
+      <li>Run the nonlinear simulation and Monte Carlo, then document the gains and the failure modes.</li>
+    </ol>
+    <p>
+      Doing these in a different order is why so many designs "work" in isolation and fail when
+      integrated. Each step invalidates a linear assumption made by the previous one.
+    </p>
+
+    <h2>10. Observer pitfalls that the separation principle hides</h2>
+    <p>
+      The separation principle is exact for a linear, unsaturated, perfectly modelled system. Real
+      implementations violate all three conditions. Four practical issues dominate:
+    </p>
+    <ul>
+      <li><strong>Speed versus noise.</strong> Placing observer poles \(5\)&ndash;\(10\) times faster than the controller makes the estimate converge quickly but amplifies sensor noise and delay. A factor of \(2\)&ndash;\(5\) is usually enough.</li>
+      <li><strong>Repeated poles.</strong> <code>ct.place</code> cannot place a pole with multiplicity greater than the rank of the input matrix. For the single-output observer above, requesting \([-4,-4]\) fails because the effective input \(C^T\) has rank one; use distinct poles such as \([-5,-4]\).</li>
+      <li><strong>Saturation.</strong> The observer must be driven by the torque the wheels actually delivered, not the unlimited command. Otherwise it estimates a state the plant never experienced.</li>
+      <li><strong>Feedforward with an estimate.</strong> Using \(u=-K\hat{x}+Nr\) introduces a steady-state offset if the estimate is biased. Integral action or a bias-free observer is the cure.</li>
+    </ul>
+    <div class="callout warn">
+      <span class="callout-title">Pitfall: repeated observer poles fail silently in design reviews</span>
+      <p>
+        Asking for \([-4,-4]\) on a single-output plant is a common copy-paste error. The pole-placement
+        routine rejects it, but if you fall back to a hand-built gain or ignore the error, the
+        resulting observer may be far slower than intended. Prefer distinct poles, or verify the
+        multiplicity against \(\operatorname{rank}(C^T)\) before you run the design. For the example
+        above, \([-5,-4]\) gives \(L=\begin{bmatrix}9\\20\end{bmatrix}^T\) and observer eigenvalues
+        exactly at \(-5\) and \(-4\).
+      </p>
+    </div>
+
+    <h2>Exercise 8b &mdash; observer, separation, and a bad pole request</h2>
+    <p>
+      Use \(A=\begin{bmatrix}0&1\\0&0\end{bmatrix}\), \(B=\begin{bmatrix}0\\20\end{bmatrix}\),
+      \(C=\begin{bmatrix}1&0\end{bmatrix}\), and \(K=[0.1125\ 0.12]\).
+    </p>
+    <ol>
+      <li>Design \(L\) for observer poles at \(-5\) and \(-4\). Verify the eigenvalues of \(A-LC\).</li>
+      <li>Form the \(4\times4\) observer-based closed loop and confirm its eigenvalues are the union of the controller and observer poles.</li>
+      <li>Compute \(N\) and verify a unit step reaches one in steady state.</li>
+      <li>Try to design \(L\) for \([-4,-4]\). Explain the error and give two valid fixes.</li>
+    </ol>
+    <details>
+      <summary>Show answer</summary>
+      <p>
+        With distinct poles, <code>ct.place(A.T, C.T, [-5, -4]).T</code> gives
+        \(L=\begin{bmatrix}9\\20\end{bmatrix}^T\), and \(A-LC\) has eigenvalues \(-5,-4\).
+      </p>
+      <p>
+        The combined system has eigenvalues \(-1.2\pm0.9j\) from \(A-BK\) and \(-5,-4\) from
+        \(A-LC\), confirming the separation principle for the linear unsaturated case.
+      </p>
+      <p>
+        The feedforward gain is \(N=0.1125\), so a unit reference produces a unit steady-state angle.
+      </p>
+      <p>
+        Requesting \([-4,-4]\) fails because the observer input matrix \(C^T\) has rank one and the
+        requested multiplicity is two. Fixes: choose distinct poles, or choose a repeated pole only
+        up to the rank of \(C^T\) and make the remaining poles distinct.
+      </p>
+    </details>
+
+    <h3>Further reading</h3>
+    <ul>
+      <li>B. D. O. Anderson and J. B. Moore, <em>Optimal Control: Linear Quadratic Methods</em>, Prentice-Hall, 1990.</li>
+      <li>F. L. Lewis, D. Vrabie, and V. L. Syrmos, <em>Optimal Control</em>, 3rd ed., Wiley, 2012.</li>
+      <li>A. E. Bryson and Y.-C. Ho, <em>Applied Optimal Control</em>, Hemisphere, 1975.</li>
+      <li>K. Zhou, J. C. Doyle, and K. Glover, <em>Robust and Optimal Control</em>, Prentice-Hall, 1996.</li>
+      <li>G. F. Franklin, J. D. Powell, and A. Emami-Naeini, <em>Feedback Control of Dynamic Systems</em>, 8th ed., Pearson, 2019.</li>
+    </ul>
 
     <div class="callout check">
       <span class="callout-title">Checkpoint</span>

@@ -166,6 +166,179 @@ integral += (e + (u_sat - u) / Tt) * dt</code></pre>
       ideas in module 07.
     </p>
 
+    <h2>6. Measuring the specs without fooling yourself</h2>
+    <h3>Definitions first</h3>
+    <p>
+      The lab table names the specs but not the measurement conventions. Fix them before comparing
+      runs: rise time is 10% to 90% of the final value; overshoot is
+      \((y_{\max}-y_\infty)/y_\infty\); settling time is the last time the response leaves a band
+      of \(\pm2\%\) of \(y_\infty\); and the final value is estimated from the last portion of the
+      record, not from a single noisy sample. Use a uniform time grid, or the integrals below will
+      be biased.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Metric</th><th>Definition</th><th>Units</th><th>What it rewards</th></tr></thead>
+        <tbody>
+          <tr><td>IAE</td><td>\(\int_0^T |e(t)|\,dt\)</td><td>rad&middot;s</td><td>Fast error removal</td></tr>
+          <tr><td>ISE</td><td>\(\int_0^T e(t)^2\,dt\)</td><td>rad&sup2;&middot;s</td><td>Punishes large errors</td></tr>
+          <tr><td>ITAE</td><td>\(\int_0^T t\,|e(t)|\,dt\)</td><td>rad&middot;s&sup2;</td><td>Punishes late error</td></tr>
+          <tr><td>Peak command</td><td>\(\max |u(t)|\)</td><td>N&middot;m</td><td>Actuator margin</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      The integrals disagree on purpose. IAE treats a small error for a long time and a large error
+      for a short time as comparably costly, ISE squares the error so a brief large excursion
+      dominates, and ITAE multiplies by time so late errors are expensive. Use IAE as a balanced
+      default for step tracking, ISE when actuator or safety limits make large excursions
+      unacceptable, and ITAE when the tail of the response matters most. Report each metric with
+      its horizon \(T\), because a longer window always increases the integral.
+    </p>
+    <p>
+      Worked example, with explicit assumptions: the rigid-axis model \(J=0.05\),
+      \(c=0.01\), unity feedback, a continuous ideal PD controller with \(K_p=0.1125\) and
+      \(K_d=0.155\), derivative on the measurement, no saturation or noise, and a 1 rad step.
+      <code>ct.step_info</code> returns rise time \(0.520\) s, settling time \(3.425\) s,
+      overshoot \(8.52\%\), and peak time \(1.395\) s. Integrating the same response gives
+      IAE \(0.418\) rad&middot;s, ISE \(0.154\) rad&sup2;&middot;s, and ITAE \(0.416\)
+      rad&middot;s&sup2;. Those numbers are a baseline, not a universal score: change the step
+      size or the time horizon and the integrals change.
+    </p>
+    <div class="callout warn">
+      <span class="callout-title">Noise can invent a settling time</span>
+      <p>
+        A \(\pm2\%\) band on a 1 rad step is \(0.02\) rad. If the measurement noise has standard
+        deviation \(0.01\) rad, that band is only two standard deviations wide, so the signal
+        crosses it by chance long after the dynamics have settled. Either filter the measurement,
+        widen the band deliberately and say so, or report both raw and filtered settling times.
+        Do not compare a noisy settling time with a clean simulation.
+      </p>
+    </div>
+
+    <h2>7. A PD design that meets the numbers</h2>
+    <h3>Pole placement, then verify</h3>
+    <p>
+      Start from the characteristic polynomial with \(C=K_p+K_d s\):
+      \(J s^2+(c+K_d)s+K_p\). Choose the nominal closed-loop poles as
+      \(s^2+2\zeta\omega_n s+\omega_n^2\), then
+      \(K_p=J\omega_n^2\) and \(K_d=2\zeta\omega_nJ-c\). For this axis, take
+      \(\omega_n=1.5\) rad/s and \(\zeta=1.1\), deliberately overdamped, because the PD zero will
+      add overshoot. The gains are \(K_p=0.05(1.5)^2=0.1125\) and
+      \(K_d=2(1.1)(1.5)(0.05)-0.01=0.155\).
+    </p>
+    <p>
+      The nominal poles are real, at approximately \(-0.963\) and \(-2.34\), so the textbook
+      second-order formula predicts no overshoot at all. The measured response still overshoots by
+      \(8.52\%\). The reason is the controller zero at \(s=-K_p/K_d=-0.726\), which lies to the
+      right of the dominant pole and differentiates the response. This is the single most useful
+      lesson in the lab: the formula describes the denominator, but the numerator is part of the
+      system.
+    </p>
+    <p>
+      A derivative filter changes these numbers. Replacing \(K_d s\) with
+      \(K_d s/(1+\tau_f s)\) reduces high-frequency gain and adds phase lag near crossover, so the
+      effective damping is lower than the unfiltered design predicts. If you add a filter with
+      \(\tau_f=K_d/(K_pN)\) and \(N\) between 5 and 20, re-check the overshoot and settling rather
+      than assuming the pole-placement numbers survive. Filtering is not a cosmetic change to the
+      controller; it changes the loop transfer function.
+    </p>
+    <pre><code>import numpy as np
+import control as ct
+
+J, c = 0.05, 0.01
+s = ct.tf("s")
+G = 1 / (J * s**2 + c * s)
+
+wn, zeta = 1.5, 1.1
+kp = J * wn**2
+kd = 2 * zeta * wn * J - c
+closed = ct.feedback((kp + kd * s) * G, 1)
+
+info = ct.step_info(closed, T=np.linspace(0, 20, 8000))
+print(round(kp, 4), round(kd, 4))                      # 0.1125 0.155
+print(round(info["SettlingTime"], 3))                  # 3.425
+print(round(info["Overshoot"], 2))                     # 8.52</code></pre>
+    <div class="callout tip">
+      <span class="callout-title">Check the command before celebrating</span>
+      <p>
+        For a 1 rad step this design peaks at \(K_p=0.1125\) N&middot;m, comfortably below the
+        \(0.2\) N&middot;m limit. For a 2 rad step the initial command would be \(0.225\)
+        N&middot;m, so saturation is guaranteed and the linear metrics no longer apply. Always
+        scale the step to the real slew and log the command.
+      </p>
+    </div>
+
+    <h2>8. Limits, quantization, and records that reproduce</h2>
+    <p>
+      Saturation is only one actuator nonlinearity. A reaction wheel also has a maximum torque
+      rate, and a sensor has finite resolution. Both distort a loop that looks perfect in a
+      continuous simulation.
+    </p>
+    <h3>Rate limits and quantization</h3>
+    <p>
+      Suppose the wheel can change torque at \(0.5\) N&middot;m/s. Going from zero to the
+      \(0.2\) N&middot;m limit then takes \(0.4\) s, which is a noticeable fraction of a 4 s
+      settling spec. Simulate it by limiting \(\Delta u\) per step, and include the rate limit in
+      the anti-windup logic; otherwise the integrator winds up against a command the actuator
+      cannot follow. For quantization, a 12-bit encoder spanning \(\pm\pi\) has
+      \(\mathrm{LSB}=2\pi/4096=1.53\) mrad. With a raw derivative at \(T_s=0.01\) s, a one-bit
+      jump looks like \(0.153\) rad/s; multiplied by \(K_d=0.155\) that is a \(0.0238\)
+      N&middot;m torque step, about \(12\%\) of the limit. Filter the derivative or estimate rate
+      from a model or observer.
+    </p>
+    <h3>A record that another person can reproduce</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Log this</th><th>Why it matters</th></tr></thead>
+        <tbody>
+          <tr><td>Gains, \(T_s\), and controller form</td><td>Parallel and standard forms are not interchangeable</td></tr>
+          <tr><td>Solver, tolerance, and time grid</td><td>Metrics depend on resolution and interpolation</td></tr>
+          <tr><td>Noise seed, magnitude, and sensor model</td><td>A different seed is a different experiment</td></tr>
+          <tr><td>Saturation/rate flags and peak \(|u|\)</td><td>Shows whether linear metrics are valid</td></tr>
+          <tr><td>Package versions</td><td>Explains numerical differences months later</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      Plot tracking with the \(\pm2\%\) band, the command with the actuator limits, and the error.
+      A command plot is not optional: it reveals saturation, chatter, derivative spikes and rate
+      limiting that the angle plot hides. Save the raw arrays as CSV and keep a one-paragraph
+      note explaining each run.
+    </p>
+    <p>
+      Repeat each run with at least two noise seeds and report the spread, not just the best trace.
+      A design that meets the spec on one seed but fails on another is not yet a design; it is a
+      coincidence. Keep the raw data, the plotting script and the gain table together so the
+      comparison can be regenerated without you.
+    </p>
+
+    <h2>Practice and further reading</h2>
+    <h3>Exercise 4b &mdash; price a quantization</h3>
+    <p>
+      Your encoder is 10-bit over \(\pm\pi\) and you sample at \(50\) Hz. Estimate the torque
+      jitter from a one-bit derivative jump with \(K_d=0.155\), and compare it with the
+      \(0.2\) N&middot;m limit. What would you change?
+    </p>
+    <details>
+      <summary>Show answer</summary>
+      <p>
+        The LSB is \(2\pi/1024=6.14\) mrad. At \(T_s=0.02\) s the implied rate jump is
+        \(0.00614/0.02=0.307\) rad/s, so the torque jump is \(0.155\cdot0.307=0.0476\)
+        N&middot;m, nearly \(24\%\) of the limit. Either filter the derivative, estimate rate over
+        a longer window, or increase encoder resolution. Simply lowering \(K_d\) trades away
+        damping.
+      </p>
+    </details>
+    <h3>Further reading</h3>
+    <ul>
+      <li>K. J. &Aring;ström &amp; T. H&auml;gglund, <em>PID Controllers: Theory, Design, and Tuning</em>, 2nd ed., ISA, 1995.</li>
+      <li>K. J. &Aring;ström &amp; T. H&auml;gglund, <em>Advanced PID Control</em>, ISA, 2006.</li>
+      <li>G. F. Franklin, J. D. Powell &amp; A. Emami-Naeini, <em>Feedback Control of Dynamic Systems</em>, 8th ed., Pearson, 2019.</li>
+      <li>python-control documentation, <em>step_info</em> and <em>Time response</em> (python-control.readthedocs.io).</li>
+      <li>A. Visioli, <em>Practical PID Control</em>, Springer, 2006.</li>
+    </ul>
+
     <div class="callout check">
       <span class="callout-title">Checkpoint</span>
       <details>

@@ -159,6 +159,164 @@
       <p>(3) \(m s^2 X + c s X = U \Rightarrow G(s) = \dfrac{1}{m s^2 + c s} = \dfrac{1}{s(ms+c)}\). Poles at \(s=0\) and \(s=-c/m\): still a pole on the imaginary axis, so marginally stable, but the damping term now decays transients.</p>
     </details>
 
+    <h2>6. Laplace properties in practice</h2>
+    <p>
+      The differentiation property is the one we use most, but four others earn their keep. A time
+      shift multiplies the transform by an exponential, multiplication by an exponential shifts the
+      transform, and integration divides by \(s\):
+    </p>
+    \[
+      \mathcal{L}\{f(t-a)\,1(t-a)\}=e^{-as}F(s),\qquad
+      \mathcal{L}\{e^{-at}f(t)\}=F(s+a),\qquad
+      \mathcal{L}\!\left\{\int_0^t f(\tau)\,d\tau\right\}=\frac{F(s)}{s}.
+    \]
+    <p>
+      These are not just table entries. A transport delay of \(L\) seconds is exactly
+      \(e^{-Ls}\), which is why delay costs phase without reducing gain; damping a signal by
+      \(e^{-at}\) moves every pole left by \(a\), which is the control designer's main lever.
+    </p>
+    <p>
+      Two consequences are worth carrying into design. First, multiplying by \(e^{-at}\) is
+      exactly what a stable pole at \(-a\) does to a mode; moving a pole farther left makes the
+      transient die faster. Second, a delay is not a small perturbation: at frequency \(\omega\)
+      it contributes phase \(-\omega L\) while its magnitude stays one, so it erodes phase margin
+      without showing up as attenuation. That is why loops with transport delay become unstable at
+      lower gain than their magnitude plot suggests.
+    </p>
+    <h3>Initial and final value theorems, with their fine print</h3>
+    <p>
+      For a signal \(f(t)\) whose transform is \(F(s)\),
+    </p>
+    \[
+      f(0^+)=\lim_{s\to\infty}sF(s),\qquad
+      f(\infty)=\lim_{s\to0}sF(s).
+    \]
+    <p>
+      Take \(F(s)=2/[s(3s+1)]\), the response of \(G(s)=2/(3s+1)\) to a unit step. The initial
+      value theorem gives \(0\), and the final value theorem gives \(2\), matching the time-domain
+      answer \(2(1-e^{-t/3})\). The final-value theorem applies only when every pole of \(sF(s)\)
+      is in the open left half-plane. A single pole of \(F(s)\) at the origin is allowed, because
+      multiplication by \(s\) removes it; any other imaginary-axis or right-half-plane pole makes
+      the theorem inapplicable.
+    </p>
+    <div class="callout warn">
+      <span class="callout-title">The final-value theorem is not a limit calculator</span>
+      <p>
+        Apply it blindly to \(F(s)=1/[s(s-1)]\) and you get \(-1\), but the time response is
+        \(e^{t}-1\), which diverges. The pole of \(sF(s)\) at \(s=+1\) violates the stability
+        condition, so the theorem says nothing. Always check the poles before quoting a steady-state
+        value.
+      </p>
+    </div>
+
+    <h2>7. Partial fractions and inverse transforms</h2>
+    <p>
+      Inverse transforms are mostly partial fractions. For a strictly proper rational function,
+      factor the denominator, then solve for the residues:
+    </p>
+    \[
+      Y(s)=\sum_i \frac{A_i}{s-p_i},\qquad
+      A_i=\lim_{s\to p_i}(s-p_i)Y(s),\qquad
+      y(t)=\sum_i A_i e^{p_i t}.
+    \]
+    <p>
+      Worked example: \(Y(s)=(s+3)/[(s+1)(s+2)]\). The residues are
+      \(A_1=2\) at \(s=-1\) and \(A_2=-1\) at \(s=-2\), so
+    </p>
+    \[
+      y(t)=2e^{-t}-e^{-2t},\qquad y(0)=1,\qquad y(\infty)=0.
+    \]
+    <h3>Check the endpoints</h3>
+    <p>
+      The same denominator with a step input, \(Y(s)=(s+3)/[s(s+1)(s+2)]\), expands to
+      \(\tfrac{3}{2s}-\tfrac{2}{s+1}+\tfrac{1}{2(s+2)}\), giving
+      \(y(t)=\tfrac32-2e^{-t}+\tfrac12e^{-2t}\). Check the endpoints: \(y(0)=0\) and
+      \(y(\infty)=1.5=G(0)\). Those two checks catch most algebra mistakes.
+    </p>
+    <pre><code>import sympy as sp
+
+s = sp.symbols("s")
+Y = (s + 3) / ((s + 1) * (s + 2))
+print(sp.apart(Y, s))   # -1/(s + 2) + 2/(s + 1)</code></pre>
+    <p>
+      Repeated poles need terms \(A/(s-p)+B/(s-p)^2\), and complex poles are easiest left as a
+      quadratic and matched to a damped sine and cosine. Do not force real partial fractions on a
+      complex pair unless you enjoy algebra.
+    </p>
+
+    <h2>8. Routh&ndash;Hurwitz without solving the polynomial</h2>
+    <p>
+      For a polynomial \(D(s)=a_0s^n+a_1s^{n-1}+\cdots+a_n\) with \(a_0>0\), the Routh array
+      counts right-half-plane roots from sign changes in its first column. No sign changes means
+      asymptotic stability; any sign change means at least one unstable pole. As a first check,
+      all coefficients must be positive, but that condition is necessary, not sufficient.
+    </p>
+    <p>
+      For \(D(s)=s^3+4s^2+5s+2\), the array is
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Row</th><th>Column 1</th><th>Column 2</th><th>Column 3</th></tr></thead>
+        <tbody>
+          <tr><td>\(s^3\)</td><td>1</td><td>5</td><td>0</td></tr>
+          <tr><td>\(s^2\)</td><td>4</td><td>2</td><td>0</td></tr>
+          <tr><td>\(s^1\)</td><td>\((4\cdot5-1\cdot2)/4=4.5\)</td><td>0</td><td>0</td></tr>
+          <tr><td>\(s^0\)</td><td>2</td><td>0</td><td>0</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      The first column \(1,4,4.5,2\) has no sign changes, so the polynomial is stable; indeed
+      \(D(s)=(s+1)^2(s+2)\). Now try \(D(s)=s^3+2s^2+3s+6\). The \(s^1\) entry is zero, so the
+      array needs the auxiliary-polynomial rule: differentiate \(2s^2+6\) to get \(4s\), replace
+      the zero row with \(4,0\), and continue. The first-column entries become \(1,2,4,6\), all
+      positive, so there are no right-half-plane roots. But the zero row signals roots on the
+      imaginary axis: \(D(s)=(s+2)(s^2+3)\). The system is marginally stable, not asymptotically
+      stable.
+    </p>
+    <h3>The state-space connection</h3>
+    <p>
+      The same polynomial is \(\det(sI-A)\). With
+      \(A=\begin{bmatrix}0&1\\-2&-3\end{bmatrix}\), \(B=\begin{bmatrix}0\\1\end{bmatrix}\),
+      \(C=\begin{bmatrix}1&0\end{bmatrix}\), the characteristic polynomial is
+      \(s^2+3s+2\), so the poles are \(-1\) and \(-2\). The transfer function is
+      \(G(s)=C(sI-A)^{-1}B=1/(s^2+3s+2)\), which you can verify in one line:
+    </p>
+    <pre><code>import control as ct
+
+G = ct.tf([1], [1, 3, 2])
+print(G.poles())          # [-2. -1.]</code></pre>
+    <p>
+      Routh answers the yes/no stability question, but not how close you are to the boundary. For
+      margins, use the frequency response in module 07.
+    </p>
+
+    <h2>Practice and further reading</h2>
+    <h3>Exercise 1b &mdash; a stability range from Routh</h3>
+    <p>
+      A plant \(G(s)=K/[s(s+1)(s+2)]\) is placed in unity negative feedback. Use
+      Routh&ndash;Hurwitz to find the range of \(K>0\) for asymptotic stability. What happens at
+      the endpoint?
+    </p>
+    <details>
+      <summary>Show answer</summary>
+      <p>
+        The characteristic polynomial is \(s^3+3s^2+2s+K\). The first column of the Routh array is
+        \(1,\ 3,\ (6-K)/3,\ K\). Positivity requires \(K>0\) and \(K&lt;6\). At \(K=6\) the
+        \(s^1\) row vanishes; the polynomial factors as \((s+3)(s^2+2)\), with poles at
+        \(-3\) and \(\pm j\sqrt2\). The closed loop is marginally stable there, so the usable range
+        is \(0&lt;K&lt;6\).
+      </p>
+    </details>
+    <h3>Further reading</h3>
+    <ul>
+      <li>K. Ogata, <em>Modern Control Engineering</em>, 5th ed., Pearson, 2010, chs. 2&ndash;3 and 5.</li>
+      <li>N. S. Nise, <em>Control Systems Engineering</em>, 8th ed., Wiley, 2019, chs. 2 and 6.</li>
+      <li>G. F. Franklin, J. D. Powell &amp; A. Emami-Naeini, <em>Feedback Control of Dynamic Systems</em>, 8th ed., Pearson, 2019.</li>
+      <li>K. J. &Aring;ström &amp; R. M. Murray, <em>Feedback Systems</em>, 2nd ed., Princeton, 2021 (free PDF at fbsbook.org).</li>
+      <li>G. Strang, <em>Introduction to Linear Algebra</em>, 5th ed., Wellesley-Cambridge, 2016.</li>
+    </ul>
+
     <div class="callout check">
       <span class="callout-title">Checkpoint</span>
       <details>

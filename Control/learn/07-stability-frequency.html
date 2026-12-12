@@ -144,8 +144,181 @@ ct.bode_plot(L, margins=True)</code></pre>
     </ol>
     <details>
       <summary>Show answer</summary>
-      <p>\(K\approx1.4\) gives about \(45^\circ\). A delay consumes phase \(T_d\omega_{gc}\); with \(\omega_{gc}\approx0.75\) rad/s, \(45^\circ=0.785\) rad corresponds to \(T_d\approx0.785/0.75\approx1\) s. That is a lot of latency, which is why PM is a useful robustness currency.</p>
+      <p>\(K\approx1.3\) gives \(\mathrm{PM}\approx45.9^\circ\) at \(\omega_{gc}\approx0.55\) rad/s. A delay consumes phase \(T_d\omega_{gc}\), so \(0.80\) rad of margin corresponds to \(T_d\approx1.5\) s. That is a lot of latency, which is why PM is a useful robustness currency. The \(\omega_{gc}\approx0.75\) rad/s figure belongs to the \(K=2\) loop, whose phase margin is only about \(33^\circ\).</p>
     </details>
+
+    <h2>7. Routh&ndash;Hurwitz and the root-locus rules</h2>
+    <p>
+      Routh&ndash;Hurwitz is the algebraic check you can do without a computer. For
+      \(L(s)=K/[s(s+1)(s+2)]\), the characteristic polynomial is
+      \(s^3+3s^2+2s+K=0\). The Routh array is:
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Row</th><th>Column 1</th><th>Column 2</th></tr></thead>
+        <tbody>
+          <tr><td>\(s^3\)</td><td>\(1\)</td><td>\(2\)</td></tr>
+          <tr><td>\(s^2\)</td><td>\(3\)</td><td>\(K\)</td></tr>
+          <tr><td>\(s^1\)</td><td>\((6-K)/3\)</td><td>\(0\)</td></tr>
+          <tr><td>\(s^0\)</td><td>\(K\)</td><td></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      All first-column entries are positive when \(0&lt;K&lt;6\), so that is the stability range.
+      At \(K=6\) the \(s^1\) row vanishes and the roots cross the imaginary axis. Substituting
+      \(s=j\omega\) confirms the crossing at \(\omega=\sqrt{2}\). For the \(K=2\) case plotted
+      earlier, the gain margin should therefore be \(6/2=3\), or \(9.54\) dB &mdash; exactly what the
+      Bode plot shows. Routh and Bode are two views of the same characteristic polynomial.
+    </p>
+    <h3>The root-locus rules, applied</h3>
+    <p>
+      The same example exercises every standard rule. The locus has three branches, one starting at
+      each open-loop pole \(0,-1,-2\). There are no finite zeros, so all branches go to infinity
+      along asymptotes. The centroid is \((0-1-2)/3=-1\) and the asymptote angles are
+      \(60^\circ,180^\circ,300^\circ\). Real-axis segments lie where the number of poles and zeros to
+      the right is odd: between \(0\) and \(-1\), and to the left of \(-2\). Breakaway points solve
+      \(\frac{d}{ds}[s(s+1)(s+2)]=3s^2+6s+2=0\), giving \(s=-1\pm1/\sqrt{3}\). Only
+      \(s\approx-0.423\) lies on the locus; the other root is not a physical breakaway.
+    </p>
+    <p>
+      These rules are not just exam material. They tell you which gain range is safe, where a
+      compensator zero should go to bend the locus left, and why adding an integrator moves branches
+      toward the right half-plane. When a design "feels fragile", sketch the locus before touching a
+      simulator.
+    </p>
+    <h3>Cross-checking Bode against the algebra</h3>
+    <p>
+      For a loop of the form \(L=K L_0\), the Routh stability limit \(K_{\max}\) and the Bode gain
+      margin must agree: \(K_{\max}/K=10^{\mathrm{GM}_{\mathrm{dB}}/20}\). If they do not, check the
+      number of right-half-plane poles in \(L_0\) and whether the Bode plot wrapped phase. A sign or
+      branch-cut mistake is far more common than a genuine discrepancy.
+    </p>
+
+    <h2>8. Nyquist, disk margins, and robust stability</h2>
+    <p>
+      The Nyquist criterion counts encirclements of \(-1\) by \(L(j\omega)\): \(Z=N+P\), where \(P\)
+      is the number of open-loop right-half-plane poles and \(Z\) the number of closed-loop ones.
+      The distance from \(-1\) to the curve is \(|1+L|\), so the closest approach is
+      \(1/\max|S|\). Define \(M_s=\max_\omega|S(j\omega)|\). A small \(M_s\) means the loop stays
+      far from the critical point.
+    </p>
+    <p>
+      Classical margins are slices of this geometry. For a single loop, \(M_s\) implies
+    </p>
+    \[ \mathrm{GM}\ge\frac{M_s}{M_s-1},\qquad
+       \mathrm{PM}\ge2\arcsin\!\left(\frac{1}{2M_s}\right). \]
+    <p>
+      With \(M_s=2\), that is GM \(\ge6\) dB and PM \(\ge29^\circ\); with \(M_s=1.5\), GM
+      \(\ge9.5\) dB and PM \(\ge39^\circ\). A common target is \(M_s&lt;2\). Disk margins extend
+      this idea to simultaneous gain and phase perturbations, which separate GM and PM do not cover.
+      For MIMO or structured uncertainty, replace \(|S|\) by a singular value or a structured
+      singular value \(\mu\).
+    </p>
+    <h3>Small-gain checks for model error</h3>
+    <p>
+      If the true plant is \(G_p=G(1+W\Delta)\) with \(\|\Delta\|_\infty\le1\), the closed loop is
+      robustly stable when \(\|WT\|_\infty&lt;1\). For additive uncertainty
+      \(G_p=G+W\Delta\), the condition is \(\|WCS\|_\infty&lt;1\). A quick worked check: suppose
+      \(|W|=0.2\) where \(|T|\approx0.7\); the product is \(0.14\), comfortably below one. If
+      \(|W|=1.5\) where \(|T|\) is still \(0.8\), the product is \(1.2\) and the uncertainty is not
+      covered. The frequency where the product approaches one is where your model must be accurate.
+    </p>
+    <h3>Delay and the Pad&eacute; approximation</h3>
+    <p>
+      The first-order Pad&eacute; approximation is
+    </p>
+    \[ e^{-sT_d}\approx\frac{1-sT_d/2}{1+sT_d/2}. \]
+    <p>
+      It matches the delay's phase well at low frequency but introduces a right-half-plane zero at
+      \(s=2/T_d\) and has the wrong magnitude at high frequency. At \(10\) rad/s, a \(50\) ms delay
+      costs \(0.5\) rad, or \(28.6^\circ\); at \(1\) rad/s it costs only \(2.9^\circ\). A practical
+      budget is \(\omega_cT_d\lesssim0.1\)&ndash;\(0.2\) rad, roughly \(6^\circ\)&ndash;\(12^\circ\)
+      of phase loss at crossover. Do not use a Pad&eacute; model to claim a high-bandwidth design is
+      robust; it hides the fact that the true delay eventually wins.
+    </p>
+    <h3>Bandwidth limits you cannot tune away</h3>
+    <p>
+      Crossover frequency is constrained by the sample rate (keep \(\omega_c\) below roughly one
+      tenth of the sampling frequency), actuator rate limits, sensor noise, unmodeled flexible
+      modes, and right-half-plane zeros. A right-half-plane zero near \(z\) makes it hard to push
+      bandwidth beyond about \(z/2\). Delays and non-minimum-phase zeros also impose integral
+      constraints on sensitivity, so "more bandwidth" is not a free fix for disturbance rejection.
+      Choose the lowest bandwidth that meets the disturbance spec, then spend the remaining margin on
+      robustness.
+    </p>
+    <div class="callout warn">
+      <span class="callout-title">Pitfall: treating phase margin as a promise</span>
+      <p>
+        Phase margin is measured at one frequency on one nominal model. A loop can have \(45^\circ\)
+        at crossover and still oscillate when the low-frequency gain rises, when two channels couple,
+        or when the actuator saturates. Read the margin together with \(M_s\), the crossover
+        frequency and a nonlinear simulation; never quote a single number as a robustness guarantee.
+      </p>
+    </div>
+
+    <h2>9. Worked example: from a phase-margin spec to a gain and a delay budget</h2>
+    <p>
+      Return to \(L(s)=K/[s(s+1)(s+2)]\). Sweeping \(K\) with <code>ct.margin</code> gives
+      \(K=1.3\): \(\mathrm{PM}=45.9^\circ\), gain crossover \(\omega_{gc}=0.549\) rad/s, and
+      \(\mathrm{GM}=13.3\) dB. The Routh limit says \(K_{\max}=6\), so the gain margin is
+      \(6/1.3=4.62\), or \(13.3\) dB. The two calculations agree.
+    </p>
+    <p>
+      Convert the phase margin into a delay budget. The phase margin is \(0.801\) rad, so a pure
+      delay consumes all of it when \(T_d\omega_{gc}=0.801\), i.e.
+      \(T_d=0.801/0.549=1.46\) s. That sounds generous until you remember that the loop is slow. If
+      the same loop were pushed to a \(10\) rad/s crossover, a \(50\) ms delay would already cost
+      \(0.5\) rad, or \(28.6^\circ\), of phase. The absolute delay did not change; the bandwidth did.
+      This is why latency specifications belong in the control requirements, not just the software
+      requirements.
+    </p>
+    <h3>Reading the numbers honestly</h3>
+    <p>
+      Margins are properties of a nominal, linear, single-loop model. They do not cover simultaneous
+      gain and phase changes, actuator saturation, mode switching, or MIMO coupling. Treat them as a
+      screening tool: if the margins are thin, the design is probably fragile; if they are healthy,
+      still run the nonlinear and perturbed simulations before believing it.
+    </p>
+
+    <h2>Exercise 7b &mdash; find the delay that eats the margin</h2>
+    <p>
+      Use \(L(s)=2e^{-sT_d}/[s(s+1)(s+2)]\), so the delay adds phase but does not change the
+      magnitude.
+    </p>
+    <ol>
+      <li>Use the existing Bode result to write down the gain crossover frequency and the phase margin without the delay.</li>
+      <li>Find the largest \(T_d\) for which the loop is still stable.</li>
+      <li>Repeat for \(K=1.3\) with its \(45.9^\circ\) phase margin.</li>
+      <li>Explain why the answer is optimistic in a real system.</li>
+    </ol>
+    <details>
+      <summary>Show answer</summary>
+      <p>
+        For \(K=2\), \(\omega_{gc}\approx0.749\) rad/s and the phase at crossover is about
+        \(-147.4^\circ\), so \(\mathrm{PM}=32.6^\circ=0.569\) rad. The delay limit is
+        \(T_d=0.569/0.749\approx0.76\) s.
+      </p>
+      <p>
+        For \(K=1.3\), \(\omega_{gc}\approx0.549\) rad/s and \(\mathrm{PM}=45.9^\circ=0.801\) rad,
+        giving \(T_d\approx1.46\) s. These are large because the bandwidth is low.
+      </p>
+      <p>
+        The estimate ignores unmodeled dynamics, actuator lag, sampling, saturation and any
+        additional phase from the controller or sensors. It also assumes the delay is pure and
+        constant. Real latency is often variable, which is worse. Use the number as an upper bound,
+        then verify with a nonlinear simulation that includes the actual delay and sample rate.
+      </p>
+    </details>
+
+    <h3>Further reading</h3>
+    <ul>
+      <li>K. Ogata, <em>Modern Control Engineering</em>, 5th ed., Pearson, 2010.</li>
+      <li>S. Skogestad and I. Postlethwaite, <em>Multivariable Feedback Control: Analysis and Design</em>, 2nd ed., Wiley, 2005.</li>
+      <li>J. C. Doyle, B. A. Francis, and A. R. Tannenbaum, <em>Feedback Control Theory</em>, Macmillan, 1992.</li>
+      <li>H. W. Bode, <em>Network Analysis and Feedback Amplifier Design</em>, Van Nostrand, 1945.</li>
+      <li>G. F. Franklin, J. D. Powell, and A. Emami-Naeini, <em>Feedback Control of Dynamic Systems</em>, 8th ed., Pearson, 2019.</li>
+    </ul>
 
     <div class="callout check">
       <span class="callout-title">Checkpoint</span>

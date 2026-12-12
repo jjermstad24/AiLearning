@@ -322,6 +322,204 @@
       <p style="margin-bottom:0">Still open: exact target trajectory, camera FOV and noise, secondary attitude objective, and whether magnetorquers are modeled.</p>
     </div>
 
+    <h2>Requirements flow-down and the pointing error budget</h2>
+    <p>
+      The \(0.5^\circ\) (3&sigma;) LOS requirement has to be split among the estimator, controller,
+      target motion, payload alignment, and latency. An error budget makes that split explicit.
+    </p>
+    <h3>Worked allocation</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Contribution</th><th>3&sigma; allocation</th><th>Source</th></tr></thead>
+        <tbody>
+          <tr><td>Attitude estimation</td><td>\(0.10^\circ\)</td><td>Star tracker noise plus gyro bias residual</td></tr>
+          <tr><td>Control loop</td><td>\(0.20^\circ\)</td><td>Disturbance rejection and steady-state error</td></tr>
+          <tr><td>Target motion / prediction</td><td>\(0.10^\circ\)</td><td>Bearing rate and one-frame latency</td></tr>
+          <tr><td>Payload alignment</td><td>\(0.05^\circ\)</td><td>Mounting, boresight calibration</td></tr>
+          <tr><td>Dynamic lag</td><td>\(0.10^\circ\)</td><td>Actuator and filter delay at slew rate</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      The root-sum-square is
+      \(\sqrt{0.10^2+0.20^2+0.10^2+0.05^2+0.10^2}=0.269^\circ\), which leaves \(0.23^\circ\) of
+      margin against the \(0.5^\circ\) requirement. That is a healthy allocation, not a proof: RSS
+      assumes the contributions are independent. If the target motion and the control error are
+      correlated, the worst-case sum is \(0.55^\circ\), which fails. Use RSS for a nominal design and
+      worst-case sums as a sanity check, then let Monte Carlo decide.
+    </p>
+    <h3>Verification matrix</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Requirement</th><th>Method</th><th>Artifact</th></tr></thead>
+        <tbody>
+          <tr><td>LOS error \(\le0.5^\circ\) (3&sigma;)</td><td>Monte Carlo simulation, analysis</td><td>Percentile table and error-budget closure</td></tr>
+          <tr><td>Detumble rate \(\le0.1^\circ/\mathrm{s}\)</td><td>Simulation, then HIL</td><td>Rate log with wheel momentum</td></tr>
+          <tr><td>Momentum \(\le0.05\ \mathrm{N\,m\,s}\)</td><td>Analysis, wheel test</td><td>Momentum trace and saturation check</td></tr>
+          <tr><td>Target recovery within 10 s</td><td>Fault injection</td><td>Mode timeline and recovery plot</td></tr>
+          <tr><td>50 ms latency tolerance</td><td>Perturbed simulation, HIL</td><td>Margin comparison with and without delay</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      Every row needs a named artifact; "we simulated it" is not verification.
+    </p>
+
+    <h2>Disturbance and actuator sizing</h2>
+    <p>
+      Assume a 6U-class satellite with \(J\approx0.05\ \mathrm{kg\,m^2}\) per axis at \(500\) km,
+      a residual dipole of \(0.1\ \mathrm{A\,m^2}\), and a local field of \(3\times10^{-5}\) T.
+    </p>
+    <h3>Worked disturbance estimate</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Source</th><th>Estimate</th><th>Order of magnitude</th></tr></thead>
+        <tbody>
+          <tr><td>Gravity gradient</td><td>\(\tau_{gg}\approx(3\mu/R^3)J\sin(2\theta)\) at \(\theta=10^\circ\)</td><td>\(6\times10^{-8}\ \mathrm{N\,m}\)</td></tr>
+          <tr><td>Solar radiation pressure</td><td>\(F=PA\), \(A=0.06\ \mathrm{m^2}\), arm \(0.05\ \mathrm{m}\)</td><td>\(1.4\times10^{-8}\ \mathrm{N\,m}\)</td></tr>
+          <tr><td>Residual magnetic dipole</td><td>\(mB=0.1(3\times10^{-5})\)</td><td>\(3\times10^{-6}\ \mathrm{N\,m}\)</td></tr>
+          <tr><td>Wheel friction / imbalance</td><td>Bias plus rate-dependent drag</td><td>\(10^{-6}\ \mathrm{N\,m}\)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      The gravity-gradient coefficient is \(3\mu/R^3=3.69\times10^{-6}\ \mathrm{s^{-2}}\) at
+      \(500\) km. The magnetic residual dominates this crude model, but a larger area, a flexible
+      appendage, or a different orbit can reverse the ranking.
+    </p>
+    <h3>Worked wheel sizing</h3>
+    <p>
+      To slew at \(2^\circ/\mathrm{s}=0.0349\ \mathrm{rad/s}\) in \(30\) s, the angular acceleration is
+      \(\alpha=0.0349/30=1.16\times10^{-3}\ \mathrm{rad/s^2}\). The inertial torque is
+      \(\tau=J\alpha=0.05(1.16\times10^{-3})=5.8\times10^{-5}\ \mathrm{N\,m}\). Add the largest
+      disturbance and a factor-of-two margin and a \(0.001\ \mathrm{N\,m}\) wheel is already
+      comfortable. For detumble, the momentum to remove from a \(5^\circ/\mathrm{s}\) body rate is
+      \(H=J\omega=0.05(0.0873)=4.4\times10^{-3}\ \mathrm{N\,m\,s}\), well below the
+      \(0.05\ \mathrm{N\,m\,s}\) requirement. Momentum accumulates over orbits, so still budget
+      desaturation.
+    </p>
+    <h3>Exercise 10b &mdash; size the wheel</h3>
+    <p>Using the assumptions above, answer:</p>
+    <ol>
+      <li>What torque is required for the \(2^\circ/\mathrm{s}\) slew in \(30\) s?</li>
+      <li>What momentum must the wheel absorb to stop a \(5^\circ/\mathrm{s}\) tumble?</li>
+      <li>If the chosen wheel is rated at \(0.001\ \mathrm{N\,m}\) and \(0.05\ \mathrm{N\,m\,s}\), what are the torque and momentum margins?</li>
+      <li>Why is it unsafe to size the wheel from the steady disturbance torque alone?</li>
+    </ol>
+    <details>
+      <summary>Show answer</summary>
+      <p>
+        The slew torque is \(J\alpha=0.05(0.0349/30)=5.8\times10^{-5}\ \mathrm{N\,m}\). The detumble
+        momentum is \(J\omega=0.05(5\pi/180)=4.4\times10^{-3}\ \mathrm{N\,m\,s}\).
+      </p>
+      <p>
+        Against a \(0.001\ \mathrm{N\,m}\) wheel the torque margin is about \(17\times\); against a
+        \(0.05\ \mathrm{N\,m\,s}\) wheel the momentum margin is about \(11\times\). These are healthy
+        but not infinite: a faster slew, a larger inertia, or a stuck wheel changes the answer.
+      </p>
+      <p>
+        Steady disturbance torque says almost nothing about detumble momentum, slew acceleration, or
+        the momentum that accumulates over many orbits. Sizing from it alone produces a wheel that
+        cannot recover the spacecraft or cannot be desaturated in time.
+      </p>
+    </details>
+    <div class="callout warn">
+      <span class="callout-title">Pitfall: sizing to the average, then meeting the worst case</span>
+      <p>
+        Nominal disturbance torques are tiny, so it is tempting to pick a small wheel and move on.
+        The hard cases are the initial tumble, a large slew, a wheel failure, and a long period
+        without desaturation. Size for the worst combination with explicit margin, and show the
+        momentum trace in the report. A wheel that saturates during the track phase will fail the
+        pointing requirement no matter how good the controller is.
+      </p>
+    </div>
+
+    <h2>Monte Carlo that actually verifies the specification</h2>
+    <p>
+      One successful run proves little. Define the dispersion set before you look at the results;
+      otherwise you will unconsciously tune the runs to the design.
+    </p>
+    <h3>Design the dispersion set</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Parameter</th><th>Dispersion</th><th>Why it matters</th></tr></thead>
+        <tbody>
+          <tr><td>Initial body rate</td><td>Uniform up to \(5^\circ/\mathrm{s}\) per axis</td><td>Detumble time and momentum use</td></tr>
+          <tr><td>Inertia</td><td>\(\pm20\%\) per axis</td><td>Controller gain and disturbance torque</td></tr>
+          <tr><td>Sensor noise and bias</td><td>Per-run random seeds, bias walk</td><td>Estimator consistency</td></tr>
+          <tr><td>Latency</td><td>\(0\)&ndash;\(50\) ms, variable</td><td>Phase margin and pointing lag</td></tr>
+          <tr><td>Star tracker dropout</td><td>5 s gaps at random times</td><td>Mode manager and covariance growth</td></tr>
+          <tr><td>Camera false detections</td><td>Occasional outliers</td><td>Tracking robustness</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>How many runs?</h3>
+    <p>
+      For a \(95\%\) success requirement, \(100\) runs give a standard error of
+      \(\sqrt{0.95(0.05)/100}\approx2.2\) percentage points. To be \(95\%\) confident that the true
+      95th percentile is below the observed maximum, the nonparametric minimum is
+      \(n\ge\ln(0.05)/\ln(0.95)\approx59\). More runs tighten the estimate, but no number of runs
+      fixes a dispersion set that omits the real failure mode. Use common random numbers when
+      comparing two designs, and inspect the worst runs individually; a bimodal failure disappears if
+      you only report the mean.
+    </p>
+    <p>
+      Report the 50th, 95th and worst-case LOS error, detumble time, peak torque, and peak momentum.
+      If the 95th percentile meets the spec but one run never recovers, you have a robustness problem,
+      not a statistics problem.
+    </p>
+
+    <h2>Failure analysis, FDIR, and design reviews</h2>
+    <h3>Failure modes and responses</h3>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Failure</th><th>Detection</th><th>Response</th><th>Severity</th></tr></thead>
+        <tbody>
+          <tr><td>Star tracker dropout</td><td>No valid attitude for 5 s</td><td>Propagate gyro, inflate covariance, hold; search after timeout</td><td>High</td></tr>
+          <tr><td>Gyro bias jump</td><td>Persistent innovation bias or NIS excursion</td><td>Re-estimate bias; safe mode if it persists</td><td>High</td></tr>
+          <tr><td>Wheel saturation</td><td>Wheel speed near limit or torque not delivered</td><td>Desaturate, reduce slew rate, shed authority</td><td>Medium</td></tr>
+          <tr><td>Wheel failure</td><td>No speed response to torque command</td><td>Reallocate to remaining wheels; degrade pointing</td><td>High</td></tr>
+          <tr><td>Camera false detection</td><td>Bearing jump inconsistent with rate and attitude</td><td>Confidence gate, median filter, reject outlier</td><td>Medium</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>
+      FDIR is a design activity, not a pile of <code>if</code> statements. Use persistence counters,
+      hysteresis, and explicit recovery actions. A monitor that trips on one noisy sample chatters;
+      one that waits too long misses the failure. Log the monitor value and every transition.
+    </p>
+    <h3>Design reviews and a realistic schedule</h3>
+    <p>
+      Borrow a real program's shape: requirements, preliminary design, critical design, and
+      test-readiness reviews. Artifacts: a requirements trace matrix, interface control document,
+      FMEA, verification matrix, Monte Carlo report, and decision log. A reviewer should be able to
+      reproduce your numbers without reading your code.
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Week</th><th>Activity</th><th>Exit criterion</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>Requirements, architecture, interfaces</td><td>Trace matrix and ICD drafted</td></tr>
+          <tr><td>2&ndash;3</td><td>Plant, wheels, disturbances, kinematics</td><td>Energy and momentum conservation checks pass</td></tr>
+          <tr><td>4</td><td>Mode manager and detumble</td><td>Rate below \(0.1^\circ/\mathrm{s}\) in simulation</td></tr>
+          <tr><td>5</td><td>Estimator and consistency</td><td>Attitude error and NIS within bounds</td></tr>
+          <tr><td>6</td><td>Acquisition and slew</td><td>Target in FOV within 60 s</td></tr>
+          <tr><td>7</td><td>Tracking and allocation</td><td>LOS error meets spec in nominal runs</td></tr>
+          <tr><td>8</td><td>Monte Carlo and perturbations</td><td>95th percentile meets spec</td></tr>
+          <tr><td>9</td><td>Failure injection and fixes</td><td>Documented recovery for each FMEA row</td></tr>
+          <tr><td>10</td><td>Report and design review</td><td>Reproducible artifact package</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>Further reading</h3>
+    <ul>
+      <li>J. R. Wertz and W. J. Larson (eds.), <em>Space Mission Analysis and Design</em>, 3rd ed., Microcosm, 1999.</li>
+      <li>P. Fortescue, G. Swinerd, and J. Stark (eds.), <em>Spacecraft Systems Engineering</em>, 4th ed., Wiley, 2011.</li>
+      <li>NASA, <em>General Environmental Verification Standard (GEVS) for GSFC Flight Programs and Projects</em>, GSFC-STD-7000B, 2021.</li>
+      <li>ECSS, <em>Space Engineering &mdash; Control Performance of Attitude and Orbit Control Systems</em>, ECSS-E-ST-60-30C, 2013.</li>
+      <li>NASA, <em>Systems Engineering Handbook</em>, NASA/SP-2016-6105 Rev 2, 2016.</li>
+    </ul>
+
     <div class="callout check">
       <span class="callout-title">You are done when</span>
       <p>

@@ -204,6 +204,172 @@ def kalman_step(x, P, A, B, C, Q, R, u, y):
       </p>
     </details>
 
+    <h2>7. Deriving the update and the Joseph form</h2>
+    <p>
+      The Kalman gain is not magic; it is the gain that minimizes the posterior covariance. Start
+      with the prior estimate \(\hat{x}^-\), covariance \(P^-\), and a measurement
+      \(y=Cx+v\) with \(v\sim\mathcal{N}(0,R)\). After the update
+      \(\hat{x}=\hat{x}^-+K(y-C\hat{x}^-)\), the error is
+    </p>
+    \[ e=(I-KC)e^- - Kv. \]
+    <p>
+      Assuming the prior error and \(v\) are uncorrelated, the posterior covariance is
+    </p>
+    \[ P=(I-KC)P^-(I-KC)^T+KRK^T. \]
+    <p>
+      Differentiating \(\operatorname{tr}P\) with respect to \(K\) and setting it to zero gives
+    </p>
+    \[ K=P^-C^T\left(CP^-C^T+R\right)^{-1}, \]
+    <p>
+      and substituting back yields the short form \(P=(I-KC)P^-\). That short form is only valid at
+      the optimal \(K\), which is why implementations often use the full expression instead.
+    </p>
+    <h3>Worked scalar update</h3>
+    <p>
+      Suppose the prior estimate is \(8\) with variance \(P^-=4\), the measurement is \(y=10\), and
+      \(C=1\), \(R=1\). Then \(S=4+1=5\), \(K=4/5=0.8\), the estimate is
+      \(8+0.8(10-8)=9.6\), and \(P=(1-0.8)4=0.8\). The Joseph form gives
+      \((0.2)^2(4)+(0.8)^2(1)=0.16+0.64=0.8\), as it must. The innovation is \(2\), so the NIS is
+      \(2^2/5=0.8\), comfortably inside the \(\chi^2_1\) 95% interval.
+    </p>
+    <h3>Why the Joseph form matters</h3>
+    <p>
+      The short update can lose symmetry and positive semidefiniteness after many steps, especially
+      when \(P\) has a large spread of eigenvalues or the measurement is ill-conditioned. The Joseph
+      form is symmetric and positive semidefinite for any gain, so it is the safer default in
+      long-running or safety-critical code. Whichever form you use, symmetrize with
+      \(P\leftarrow(P+P^T)/2\) and solve linear systems instead of forming explicit inverses.
+    </p>
+
+    <h2>8. Consistency: innovation, NIS, and tuning with data</h2>
+    <p>
+      The innovation \(\nu_k=y_k-C\hat{x}_k^-\) has covariance \(S_k=CP_k^-C^T+R\). The normalized
+      innovation squared is
+    </p>
+    \[ \mathrm{NIS}_k=\nu_k^T S_k^{-1}\nu_k. \]
+    <p>
+      For \(p\) measurements and a consistent filter, NIS is approximately \(\chi^2\) with \(p\)
+      degrees of freedom. At 95% confidence the two-sided bounds are roughly
+      \([0.001,5.02]\) for \(p=1\), \([0.051,7.38]\) for \(p=2\), and \([0.216,9.35]\) for \(p=3\).
+      Count how often the statistic leaves the band. A filter that is overconfident leaves it far too
+      often; an overly conservative filter almost never leaves it.
+    </p>
+    <h3>A consistency test you can run in one loop</h3>
+    <p>
+      Log the innovation and its covariance at every update, then compute the NIS with a linear solve:
+    </p>
+    <pre><code>nu = y - C @ x_pred
+S = C @ P_pred @ C.T + R
+nis = float(nu.T @ np.linalg.solve(S, nu))</code></pre>
+    <p>
+      Plot NIS over time, count exceedances, and check the lag-one autocorrelation of the innovation.
+      White, zero-mean innovation is the signature of a consistent filter. A persistent bias usually
+      means an unestimated state or a model error; a NIS that is consistently too large means \(Q\) or
+      \(R\) is too small relative to reality.
+    </p>
+    <h3>Q and R from sensor specifications</h3>
+    <p>
+      Start from datasheet numbers rather than intuition. A star tracker with \(10\) arcsec of noise
+      has \(\sigma=4.85\times10^{-5}\) rad, so \(R=\sigma^2=2.35\times10^{-9}\ \mathrm{rad}^2\) per
+      axis. A gyro angle random walk of \(0.1^\circ/\sqrt{\mathrm{hr}}\) is
+      \(2.9\times10^{-5}\ \mathrm{rad}/\sqrt{\mathrm{s}}\); over \(T_s=0.01\) s it contributes
+      angle variance \((2.9\times10^{-5})^2(0.01)\approx8.5\times10^{-12}\ \mathrm{rad}^2\), which is
+      the scale for the corresponding \(Q\) entry. Bias random walk contributes
+      \(Q_b=\sigma_b^2T_s\). If the units are wrong, NIS will be off by orders of magnitude, which is
+      actually a useful early warning.
+    </p>
+
+    <h2>9. Steady-state gain, numerical stability, and fusion architecture</h2>
+    <h3>Steady-state gain from the Riccati equation</h3>
+    <p>
+      For a time-invariant system the covariance and gain converge. With
+      \(A_d=\begin{bmatrix}1&0.1\\0&1\end{bmatrix}\), \(C=\begin{bmatrix}1&0\end{bmatrix}\), \(G=I\),
+      \(Q=\operatorname{diag}(10^{-4},10^{-2})\), and \(R=1\),
+      <code>ct.dlqe(A, G, C, Q, R)</code> returns \(L=[0.142\ 0.093]^T\) with observer poles
+      \(0.929\pm j0.066\). Reducing \(R\) to \(0.01\), which says the sensor is ten times more
+      accurate, gives \(L=[0.448\ 0.795]^T\) and faster poles \(0.776\pm j0.171\). This is the
+      discrete analogue of moving Luenberger observer poles: trust the measurement more and the gain
+      grows.
+    </p>
+    <h3>Numerical stability checklist</h3>
+    <ul>
+      <li>Symmetrize \(P\) every step: \(P\leftarrow(P+P^T)/2\).</li>
+      <li>Use <code>np.linalg.solve</code> or a Cholesky solve, not <code>inv</code>.</li>
+      <li>Keep \(P\) positive semidefinite; a square-root filter or a small diagonal jitter is safer than hoping roundoff behaves.</li>
+      <li>Normalize quaternions after propagation, and use a multiplicative error state rather than subtracting quaternions.</li>
+      <li>Time-align measurements with timestamps, buffer out-of-order data, and never update with stale packets twice.</li>
+      <li>Reset or inflate covariance deliberately after a long dropout; a filter that has been running blind is overconfident.</li>
+    </ul>
+    <h3>Sensor fusion architecture</h3>
+    <p>
+      A centralized filter processes every measurement in one state vector; a federated architecture
+      runs local filters and combines them. Centralized is simpler and statistically efficient when
+      the model is right; federated is easier to certify and isolate faults. Sequential scalar
+      updates avoid inverting a large \(S\) and let you reject individual measurements. Use NIS to
+      flag outliers, and treat the camera bearing as a relative measurement, not an absolute attitude
+      update. If estimates are correlated, combine them with covariance intersection rather than
+      pretending they are independent.
+    </p>
+
+    <h2>10. EKF, UKF, and when linearization is not enough</h2>
+    <p>
+      The full EKF linearizes the nonlinear dynamics and measurement model at the current estimate
+      and propagates the covariance through those Jacobians. The error-state EKF instead linearizes
+      about a nominal trajectory and estimates a small correction, which keeps the covariance small
+      and the Jacobians well behaved. For attitude, the error state is a \(3\)-vector rotation
+      correction plus gyro bias, applied multiplicatively to a nominal quaternion.
+    </p>
+    <p>
+      The UKF propagates \(2n+1\) sigma points through the true nonlinear model and reconstructs mean
+      and covariance. It captures curvature that the EKF misses, at the cost of more function
+      evaluations and a still-Gaussian assumption. Particle filters handle multimodal or strongly
+      non-Gaussian problems but are much more expensive and harder to certify. Most spacecraft
+      attitude work stays with the error-state EKF because the state is small and the geometry is
+      well understood.
+    </p>
+    <div class="callout warn">
+      <span class="callout-title">Pitfall: subtracting quaternions and other unit-norm mistakes</span>
+      <p>
+        A quaternion has four components but three degrees of freedom; \(q_1-q_2\) is not an
+        attitude error and its covariance is singular. Use the multiplicative error
+        \(\delta q=q^{-1}\otimes\hat{q}\), take the vector part, and map it back to the body frame
+        consistently. The same discipline applies to rotation matrices: re-orthonormalize, and do not
+        feed nine correlated states into a filter that assumes three independent ones.
+      </p>
+    </div>
+
+    <h3>Exercise 9b &mdash; one update by hand, then test consistency</h3>
+    <p>
+      A scalar state has prior estimate \(8\) and variance \(4\). A sensor with \(C=1\) reports
+      \(y=10\).
+    </p>
+    <ol>
+      <li>Compute the innovation variance \(S\), the Kalman gain, the posterior estimate, and the posterior variance for \(R=1\).</li>
+      <li>Compute the NIS and compare it with the 95% interval for one measurement.</li>
+      <li>Repeat with \(R=4\). Explain the change in the gain and the posterior variance.</li>
+    </ol>
+    <details>
+      <summary>Show answer</summary>
+      <p>
+        For \(R=1\): \(S=4+1=5\), \(K=4/5=0.8\), \(\hat{x}=8+0.8(10-8)=9.6\), and
+        \(P=(1-0.8)4=0.8\). The NIS is \((2)^2/5=0.8\), inside \([0.001,5.02]\).
+      </p>
+      <p>
+        For \(R=4\): \(S=4+4=8\), \(K=4/8=0.5\), \(\hat{x}=8+0.5(2)=9\), and
+        \(P=(1-0.5)4=2\). The NIS is \(4/8=0.5\), also inside the interval. A noisier sensor gets a
+        smaller gain, so the estimate stays closer to the model and the posterior variance is larger.
+      </p>
+    </details>
+
+    <h3>Further reading</h3>
+    <ul>
+      <li>R. G. Brown and P. Y. C. Hwang, <em>Introduction to Random Signals and Applied Kalman Filtering</em>, 4th ed., Wiley, 2012.</li>
+      <li>Y. Bar-Shalom, X.-R. Li, and T. Kirubarajan, <em>Estimation with Applications to Tracking and Navigation</em>, Wiley, 2001.</li>
+      <li>D. Simon, <em>Optimal State Estimation: Kalman, H-infinity, and Nonlinear Approaches</em>, Wiley, 2006.</li>
+      <li>J. L. Crassidis and J. L. Junkins, <em>Optimal Estimation of Dynamic Systems</em>, 2nd ed., CRC Press, 2012.</li>
+      <li>P. D. Groves, <em>Principles of GNSS, Inertial, and Multisensor Integrated Navigation Systems</em>, 2nd ed., Artech House, 2013.</li>
+    </ul>
+
     <div class="callout check">
       <span class="callout-title">Checkpoint</span>
       <details>

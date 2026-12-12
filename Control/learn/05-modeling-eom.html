@@ -184,6 +184,167 @@ print("poles:", axis.poles())</code></pre>
       <p>Poles at \(s=0\) and \(s=-0.25\): one pole on the imaginary axis, so the open loop is marginally stable. Without feedback a constant torque produces a ramp in angle.</p>
     </details>
 
+    <h2>7. The Lagrange route, with a pendulum worked out</h2>
+    <p>
+      Newton&ndash;Euler is direct but demands free-body diagrams and constraint forces. Lagrange
+      trades those for two scalar functions: kinetic energy \(T\) and potential energy \(V\).
+      Choose generalized coordinates \(q_i\), form \(L=T-V\), and apply
+    </p>
+    \[
+      \frac{d}{dt}\left(\frac{\partial L}{\partial\dot q_i}\right)
+      -\frac{\partial L}{\partial q_i}=Q_i,
+    \]
+    <p>
+      where \(Q_i\) collects non-conservative generalized forces such as motor torque and
+      damping. The recipe scales gracefully to chains of bodies because constraints are built into
+      the coordinates rather than into unknown reaction forces.
+    </p>
+    <h3>A point-mass pendulum</h3>
+    <p>
+      For mass \(m\) on a massless rod of length \(L\), let \(\theta\) be measured from the
+      downward equilibrium. With \(T=\tfrac12 mL^2\dot\theta^2\) and
+      \(V=mgL(1-\cos\theta)\),
+    </p>
+    \[
+      L=\tfrac12 mL^2\dot\theta^2-mgL(1-\cos\theta)
+      \;\Longrightarrow\;
+      \ddot\theta+\frac{g}{L}\sin\theta=0.
+    \]
+    <p>
+      Linearize about \(\theta_0=0\): \(\sin\theta\approx\theta\), so
+      \(\delta\ddot\theta+(g/L)\delta\theta=0\). The poles are \(\pm j\sqrt{g/L}\), a
+      marginally stable undamped oscillation. For \(L=1\) m, \(\omega_n=\sqrt{9.81}=3.13\)
+      rad/s. About the inverted equilibrium \(\theta_0=\pi\), write \(\theta=\pi+\delta\) and use
+      \(\sin(\pi+\delta)\approx-\delta\): \(\delta\ddot\theta-(g/L)\delta\theta=0\), with
+      poles \(\pm3.13\) s\(^{-1}\). The positive root means the inverted pendulum falls with a
+      time constant of about \(0.32\) s before feedback.
+    </p>
+    <pre><code>import sympy as sp
+
+x1, x2 = sp.symbols("x1 x2", real=True)
+g, L = sp.symbols("g L", positive=True)
+f = sp.Matrix([x2, -(g / L) * sp.sin(x1)])
+
+print(f.jacobian([x1, x2]).subs({x1: 0}))      # hanging:  [[0, 1], [-g/L, 0]]
+print(f.jacobian([x1, x2]).subs({x1: sp.pi}))  # inverted: [[0, 1], [ g/L, 0]]</code></pre>
+    <div class="callout tip">
+      <span class="callout-title">Choose coordinates that remove constraints</span>
+      <p>
+        If a mass is constrained to a circle, use the angle, not Cartesian \(x\) and \(y\) plus a
+        constraint equation. Every coordinate you keep is an equation you must later eliminate;
+        every constraint you build into the coordinates is work you never do.
+      </p>
+    </div>
+
+    <h2>8. Rotational inertia and the parallel-axis theorem</h2>
+    <p>
+      Inertia is the rotational analogue of mass, but unlike mass it depends on how mass is
+      distributed about the chosen axis:
+    </p>
+    \[
+      J=\int r^2\,dm.
+    \]
+    <h3>Where the common formulas come from</h3>
+    <p>
+      Useful results: a point mass at radius \(r\) has \(J=mr^2\); a uniform rod of mass \(m\)
+      and length \(\ell\) has \(J=m\ell^2/12\) about its center and \(J=m\ell^2/3\) about an end;
+      a uniform disk or cylinder has \(J=\tfrac12 mR^2\) about its symmetry axis. The
+      parallel-axis theorem connects them:
+    </p>
+    \[
+      J=J_{\rm cm}+md^2,
+    \]
+    <p>
+      where \(d\) is the distance between the parallel axes. Worked example: a 2 kg rod of length
+      \(0.5\) m has \(J_{\rm cm}=2(0.5)^2/12=0.0417\) kg&middot;m&sup2; about its center and
+      \(J_{\rm end}=2(0.5)^2/3=0.1667\) kg&middot;m&sup2; about one end. The parallel-axis check
+      is \(0.0417+2(0.25)^2=0.1667\).
+    </p>
+    <p>
+      The lab's \(J=0.05\) kg&middot;m&sup2; is plausible for a small spacecraft axis: a 10 kg
+      uniform cylinder of radius \(0.1\) m has \(J=\tfrac12(10)(0.1)^2=0.05\) kg&middot;m&sup2;.
+      That kind of back-of-the-envelope check catches unit and factor-of-two errors before they
+      become controller gains.
+    </p>
+    <p>
+      For a reaction wheel, the rotor inertia is what stores momentum: \(h=J_w\Omega\). A wheel
+      with \(J_w=0.01\) kg&middot;m&sup2; spinning at \(3000\) rad/s stores \(30\) N&middot;m&middot;s,
+      while the same wheel at \(300\) rad/s stores only \(3\). Wheel sizing is therefore a momentum
+      problem as much as a torque problem, and the body torque becomes unavailable when the wheel
+      reaches its speed limit.
+    </p>
+    <div class="callout warn">
+      <span class="callout-title">Inertia is quadratic in length</span>
+      <p>
+        A 10% error in a radius or length produces about a 21% error in \(J\), because
+        \((1.1)^2=1.21\). Mixing millimetres with metres is even worse. Write the units next to
+        every inertia value and convert at the boundary, not in the middle of a derivation.
+      </p>
+    </div>
+
+    <h2>9. Sanity checks: energy, units, and valid operating points</h2>
+    <h3>Energy is a free integrator test</h3>
+    <p>
+      For the undamped mass&ndash;spring system \(m\ddot x+kx=0\), the total energy
+      \(E=\tfrac12m\dot x^2+\tfrac12kx^2\) is constant. Take \(m=1\) kg, \(k=4\) N/m,
+      \(x(0)=0.1\) m, \(\dot x(0)=0\). Then \(E=\tfrac12(4)(0.1)^2=0.02\) J, and at the
+      equilibrium crossing the speed should be \(\sqrt{2E/m}=0.2\) m/s. If a simulation shows
+      energy growing, suspect a sign error or an unstable integrator; if it decays without damping,
+      suspect numerical damping. Either way, the energy check is cheaper than debugging the
+      controller.
+    </p>
+    <h3>Units and operating-point validity</h3>
+    <p>
+      Every term in an equation of motion must have the same units. For the satellite,
+      \(J\ddot\theta\) is N&middot;m, \(c\dot\theta\) is N&middot;m, and \(u\) is N&middot;m; a
+      term in kg&middot;m/s is a mistake before any simulation runs. For linearization, confirm
+      that \(f(x_0,u_0)=0\). If the chosen operating point is not an equilibrium, the expansion
+      has a constant term and the model is affine, not linear; either trim to equilibrium or carry
+      the offset explicitly.
+    </p>
+    <p>
+      Small-angle approximations have a range. At \(|\theta|=0.24\) rad (about \(14^\circ\)),
+      \(\sin\theta\) differs from \(\theta\) by under 1%; at \(0.5\) rad (about \(29^\circ\)) the
+      error is about 4%; at \(1\) rad it is 16%. A linear controller designed at \(1^\circ\) may
+      behave very differently at \(30^\circ\), especially with saturation. State the assumed range
+      next to the model and test at its edge.
+    </p>
+    <div class="callout warn">
+      <span class="callout-title">Common modeling errors that survive code review</span>
+      <ul>
+        <li>Using degrees in a model that differentiates in radians per second.</li>
+        <li>Treating reaction-wheel motor torque as body torque without wheel dynamics or sign reversal.</li>
+        <li>Dropping the gyroscopic term \(\omega\times J\omega\) and then commanding fast slews.</li>
+        <li>Linearizing about a non-equilibrium attitude and ignoring the constant term.</li>
+        <li>Using total mass where a reduced mass or an inertia is required.</li>
+      </ul>
+    </div>
+
+    <h2>Practice and further reading</h2>
+    <h3>Exercise 5b &mdash; inertia and a pendulum frequency</h3>
+    <p>
+      A uniform rod of mass \(3\) kg and length \(1.2\) m is pivoted at one end. Compute its
+      moment of inertia about the pivot. Then estimate the small-angle oscillation frequency of the
+      rod treated as a physical pendulum, using \(J\ddot\theta+mg(L/2)\theta=0\).
+    </p>
+    <details>
+      <summary>Show answer</summary>
+      <p>
+        About the end, \(J=m\ell^2/3=3(1.2)^2/3=1.44\) kg&middot;m&sup2;. The gravity torque
+        coefficient is \(mg\ell/2=3(9.81)(0.6)=17.66\) N&middot;m per rad, so
+        \(\omega_n=\sqrt{17.66/1.44}=3.50\) rad/s and the period is
+        \(2\pi/3.50=1.79\) s.
+      </p>
+    </details>
+    <h3>Further reading</h3>
+    <ul>
+      <li>H. Goldstein, C. P. Poole &amp; J. L. Safko, <em>Classical Mechanics</em>, 3rd ed., Addison-Wesley, 2001.</li>
+      <li>D. T. Greenwood, <em>Principles of Dynamics</em>, 2nd ed., Prentice Hall, 1988.</li>
+      <li>P. C. Hughes, <em>Spacecraft Attitude Dynamics</em>, Dover, 2004.</li>
+      <li>B. Wie, <em>Space Vehicle Dynamics and Control</em>, 2nd ed., AIAA, 2008.</li>
+      <li>SymPy documentation, <em>Matrices</em> and <em>Calculus</em> (docs.sympy.org).</li>
+    </ul>
+
     <div class="callout check">
       <span class="callout-title">Checkpoint</span>
       <details>
